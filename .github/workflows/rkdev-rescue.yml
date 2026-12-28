@@ -1,0 +1,93 @@
+# ============================================================
+# rkdev-rescue.yml —— 救援分区镜像（recovery = 内核 6.18.y + initrd，内嵌 rkdev 工具）
+# 引导链: uboot -> (boot -> rootfs/android) / (rkdev rescue 分区，按键/命令跳入)
+# 源码仓: rockchip-ophub-linux-6.18.y（纯镜像）；工具资产取自本仓 `rkdev-tool` tag
+# 板级文件: overlay/rescue/{dts,patches,defconfig,init?}
+# 产物: 本仓 release 固定 tag `rkdev-rescue`（覆盖式 rolling）
+# ============================================================
+name: rkdev-rescue
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ["overlay/rescue/**"]
+  schedule:
+    - cron: "0 20 * * 6"        # 周六上游跟随（kernel+tool 两仓 detect，未变跳过）
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rkdev-rescue
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - id: up
+        name: upstream detect (rescue kernel + rkdev tool)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          . ./board.env
+          K_SHA=$(git ls-remote "https://github.com/${RKDEV_RESCUE_REPO}.git" "${RKDEV_RESCUE_REF:-master}" | awk 'NR==1{print $1}')
+          T_SHA=$(git ls-remote "https://github.com/${RKDEV_TOOL_REPO}.git" "${RKDEV_TOOL_REF:-master}" | awk 'NR==1{print $1}')
+          OLD_K=""; OLD_T=""
+          if gh release view rkdev-rescue >/dev/null 2>&1; then
+            gh release download rkdev-rescue -p manifest.json -O /tmp/m.json >/dev/null 2>&1 || true
+            OLD_K=$(jq -r '.upstream_sha // empty' /tmp/m.json 2>/dev/null || true)
+            OLD_T=$(jq -r '.tool_sha // empty' /tmp/m.json 2>/dev/null || true)
+          fi
+          echo "k=$K_SHA" >> "$GITHUB_OUTPUT"
+          echo "t=$T_SHA" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" != "schedule" ] || \
+             [ -z "$OLD_K" ] || [ "$OLD_K" != "$K_SHA" ] || [ "$OLD_T" != "$T_SHA" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: fetch tool asset
+        if: steps.up.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out-tool
+          gh release download rkdev-tool -p rkdev -O out-tool/rkdev
+          chmod +x out-tool/rkdev
+      - name: build
+        if: steps.up.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          . ./board.env
+          ccache -M 2G 2>/dev/null || true
+          ./scripts/ci/rescue.sh
+          echo "tool_sha=${{ steps.up.outputs.t }}" >> out/manifest.txt
+      - name: publish
+        if: steps.up.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json
+          d = {}
+          for line in open("out/manifest.txt"):
+              line = line.strip()
+              if "=" in line:
+                  k, v = line.split("=", 1); d[k] = v
+          json.dump(d, open("out/manifest.json", "w"), ensure_ascii=False, indent=1)
+          PY
+          rm -f out/manifest.txt out/build.log
+          gh release view rkdev-rescue >/dev/null 2>&1 || \
+            gh release create rkdev-rescue --target "$GITHUB_SHA" \
+              --title "rkdev-rescue" --notes "component rolling release"
+          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/rkdev-rescue" \
+            -f sha="$GITHUB_SHA" -F force=true >/dev/null 2>&1 || true
+          gh release upload rkdev-rescue out/* --clobber
+          for a in $(gh release view rkdev-rescue --json assets -q '.assets[].name'); do
+            [ -f "out/$a" ] || gh release delete-asset rkdev-rescue "$a" --yes
+          done

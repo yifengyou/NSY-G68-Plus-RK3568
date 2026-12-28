@@ -1,0 +1,26 @@
+# rockchip-khadas-android12.yml —— 板仓组件构建（android）
+# 源码仓: https://github.com/yifengyou/rockchip-khadas-android12（纯镜像，零凭证 clone）
+# 板级文件: overlay/android/khadas-android12/（dts/defconfig/patches）
+# 产物: 本仓 release 固定 tag `khadas-android12`（覆盖式 rolling，集中板仓管理）
+name: khadas-android12
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ["overlay/android/khadas-android12/**"]
+  schedule:
+    - cron: "0 20 * * 6"        # 周六上游跟随（detect 未变自动跳过）
+
+concurrency:
+  group: khadas-android12
+  cancel-in-progress: false
+
+jobs:
+  build:
+    uses: ./.github/workflows/_component-build.yml
+    with:
+      type: android
+      repo: yifengyou/rockchip-khadas-android12
+      tag: khadas-android12
+      timeout-minutes: 180

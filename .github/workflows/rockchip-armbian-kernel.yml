@@ -1,0 +1,26 @@
+# rockchip-armbian-kernel.yml —— 板仓组件构建（kernel）
+# 源码仓: https://github.com/yifengyou/rockchip-armbian-kernel（纯镜像，零凭证 clone）
+# 板级文件: overlay/kernel/armbian-kernel/（dts/defconfig/patches）
+# 产物: 本仓 release 固定 tag `armbian-kernel`（覆盖式 rolling，集中板仓管理）
+name: armbian-kernel
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ["overlay/kernel/armbian-kernel/**"]
+  schedule:
+    - cron: "0 20 * * 6"        # 周六上游跟随（detect 未变自动跳过）
+
+concurrency:
+  group: armbian-kernel
+  cancel-in-progress: false
+
+jobs:
+  build:
+    uses: ./.github/workflows/_component-build.yml
+    with:
+      type: kernel
+      repo: yifengyou/rockchip-armbian-kernel
+      tag: armbian-kernel
+      timeout-minutes: 180

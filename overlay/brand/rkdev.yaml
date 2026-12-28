@@ -1,0 +1,4 @@
+# rkdev 工具品牌配置（rkdev-tool.yml 构建时 ldflags 编译嵌入）
+RKDEV_TITLE: "农商云 NSY-G68 刷机工具"
+# 可选：Go 变量名默认 main.RKDEV_TITLE，若工具仓实际变量名不同在此覆盖
+# RKDEV_TITLE_VAR: "rkdev/internal/config.Title"

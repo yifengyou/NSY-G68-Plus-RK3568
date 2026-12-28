@@ -1,0 +1,26 @@
+# rockchip-ophub-linux-6.6.yml —— 板仓组件构建（kernel）
+# 源码仓: https://github.com/yifengyou/rockchip-ophub-linux-6.6.y（纯镜像，零凭证 clone）
+# 板级文件: overlay/kernel/ophub-6.6/（dts/defconfig/patches）
+# 产物: 本仓 release 固定 tag `ophub-6.6`（覆盖式 rolling，集中板仓管理）
+name: ophub-6.6
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ["overlay/kernel/ophub-6.6/**"]
+  schedule:
+    - cron: "0 20 * * 6"        # 周六上游跟随（detect 未变自动跳过）
+
+concurrency:
+  group: ophub-6.6
+  cancel-in-progress: false
+
+jobs:
+  build:
+    uses: ./.github/workflows/_component-build.yml
+    with:
+      type: kernel
+      repo: yifengyou/rockchip-ophub-linux-6.6.y
+      tag: ophub-6.6
+      timeout-minutes: 180

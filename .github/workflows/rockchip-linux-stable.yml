@@ -1,0 +1,26 @@
+# rockchip-linux-stable.yml —— 板仓组件构建（kernel）
+# 源码仓: https://github.com/yifengyou/rockchip-linux-stable（纯镜像，零凭证 clone）
+# 板级文件: overlay/kernel/linux-stable/（dts/defconfig/patches）
+# 产物: 本仓 release 固定 tag `linux-stable`（覆盖式 rolling，集中板仓管理）
+name: linux-stable
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ["overlay/kernel/linux-stable/**"]
+  schedule:
+    - cron: "0 20 * * 6"        # 周六上游跟随（detect 未变自动跳过）
+
+concurrency:
+  group: linux-stable
+  cancel-in-progress: false
+
+jobs:
+  build:
+    uses: ./.github/workflows/_component-build.yml
+    with:
+      type: kernel
+      repo: yifengyou/rockchip-linux-stable
+      tag: linux-stable
+      timeout-minutes: 180

@@ -1,0 +1,26 @@
+# rockchip-openeuler.yml —— 板仓组件构建（kernel）
+# 源码仓: https://github.com/yifengyou/rockchip-openeuler（纯镜像，零凭证 clone）
+# 板级文件: overlay/kernel/openeuler/（dts/defconfig/patches）
+# 产物: 本仓 release 固定 tag `openeuler`（覆盖式 rolling，集中板仓管理）
+name: openeuler
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ["overlay/kernel/openeuler/**"]
+  schedule:
+    - cron: "0 20 * * 6"        # 周六上游跟随（detect 未变自动跳过）
+
+concurrency:
+  group: openeuler
+  cancel-in-progress: false
+
+jobs:
+  build:
+    uses: ./.github/workflows/_component-build.yml
+    with:
+      type: kernel
+      repo: yifengyou/rockchip-openeuler
+      tag: openeuler
+      timeout-minutes: 180

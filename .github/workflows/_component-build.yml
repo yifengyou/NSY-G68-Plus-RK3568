@@ -1,0 +1,90 @@
+# ============================================================
+# _component-build.yml —— 组件构建 reusable workflow（板仓内部）
+# 被 18 个薄 wrapper 调用：13 内核 + 3 Android + 2 U-Boot
+# 职责: 上游 detect(schedule 未变即跳过) → clone 纯镜像仓(零凭证) → 注入 overlay → 编译
+#        → 发布本仓固定 tag rolling release（覆盖式，永不先删后建，v1.3 教训）
+# ============================================================
+name: component-build
+
+on:
+  workflow_call:
+    inputs:
+      type:           # kernel | android | uboot
+        required: true
+        type: string
+      repo:
+        required: true
+        type: string
+      tag:            # 本仓 release tag 名 = overlay 子目录名
+        required: true
+        type: string
+      ref:
+        type: string
+        default: "master"
+      timeout-minutes:
+        type: number
+        default: 180
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: up
+        name: upstream detect
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHA=$(git ls-remote "https://github.com/${{ inputs.repo }}.git" "${{ inputs.ref }}" | awk 'NR==1{print $1}')
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          OLD=""
+          if gh release view "${{ inputs.tag }}" >/dev/null 2>&1; then
+            gh release download "${{ inputs.tag }}" -p manifest.json -O /tmp/m.json >/dev/null 2>&1 || true
+            OLD=$(jq -r '.upstream_sha // empty' /tmp/m.json 2>/dev/null || true)
+          fi
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"          # push/dispatch 必建
+          elif [ -n "$OLD" ] && [ "$OLD" = "$SHA" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"            # 周六跟随：上游未变
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: build
+        if: steps.up.outputs.skip != 'true'
+        run: |
+          . ./board.env
+          ./scripts/ci/${{ inputs.type }}.sh "${{ inputs.tag }}" "${{ inputs.repo }}" "${{ inputs.ref }}"
+
+      - name: publish
+        if: steps.up.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ inputs.tag }}"
+          # manifest.txt -> manifest.json（rolling 台账，含 upstream_sha）
+          python3 - <<'PY'
+          import json
+          d = {}
+          for line in open("out/manifest.txt"):
+              line = line.strip()
+              if "=" in line:
+                  k, v = line.split("=", 1); d[k] = v
+          json.dump(d, open("out/manifest.json", "w"), ensure_ascii=False, indent=1)
+          PY
+          rm -f out/manifest.txt out/build.log
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" --target "$GITHUB_SHA" \
+              --title "$TAG" --notes "component rolling release"
+          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}" \
+            -f sha="$GITHUB_SHA" -F force=true >/dev/null 2>&1 || true
+          gh release upload "$TAG" out/* --clobber          # 先传新资产（覆盖同名）
+          for a in $(gh release view "$TAG" --json assets -q '.assets[].name'); do
+            [ -f "out/$a" ] || gh release delete-asset "$TAG" "$a" --yes   # 再清陈旧
+          done
+          echo "published: $TAG @ ${{ steps.up.outputs.sha }}"
