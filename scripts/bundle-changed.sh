@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # bundle-changed.sh —— assemble 的 schedule 判定：各组件 rolling manifest 与最新 bundle manifest 对比
 # 任一组件 upstream_sha/tool_sha 变化，或板仓 commit 变化 -> true；全部一致 -> false
-# 用法: ./scripts/bundle-changed.sh   (GH_TOKEN 在环境；board.env 已 source)
+# 用法: ./scripts/bundle-changed.sh   (GH_TOKEN 在环境；board.env 已 source 或脚本自读)
 set -euo pipefail
+if [ -f board.env ]; then . ./board.env; fi
 
 PREFIX="${RKDEV_BUNDLE_PREFIX:-nsy-g68}"
 LATEST=$(gh release list --limit 50 --json tagName \

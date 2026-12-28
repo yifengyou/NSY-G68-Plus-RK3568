@@ -14,7 +14,7 @@ SHA="$(git -C "$SRC" rev-parse HEAD)"
 NOTES=""
 
 sudo apt-get update -qq >/dev/null
-sudo apt-get install -y -qq gcc-aarch64-linux-gnu ccache cpio >/dev/null 2>&1 || true
+sudo apt-get install -y -qq gcc-aarch64-linux-gnu ccache cpio p7zip-full p7zip-rar >/dev/null 2>&1 || true
 export PATH="/usr/lib/ccache:$PATH"
 
 # ---- 注入板级 dts（固定路径约定）----

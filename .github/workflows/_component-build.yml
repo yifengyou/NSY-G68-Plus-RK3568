@@ -1,15 +1,16 @@
 # ============================================================
-# _component-build.yml —— 组件构建 reusable workflow（板仓内部）
-# 被 18 个薄 wrapper 调用：13 内核 + 3 Android + 2 U-Boot
+# _component-build.yml —— 组件构建 reusable workflow（板仓内部引擎，不被独立触发）
+# 被 16 个内核 workflow 调用：主链 rockchip-ophub-linux-6.18.yml 内含
+# kernel/uboot/tool 三次调用；其余 15 个 wrapper 一次
 # 职责: 上游 detect(schedule 未变即跳过) → clone 纯镜像仓(零凭证) → 注入 overlay → 编译
-#        → 发布本仓固定 tag rolling release（覆盖式，永不先删后建，v1.3 教训）
+#        → 发布本仓固定 tag rolling release（覆盖式，先传新再清旧，永不先删后建）
 # ============================================================
 name: component-build
 
 on:
   workflow_call:
     inputs:
-      type:           # kernel | android | uboot
+      type:           # kernel | android | uboot | tool
         required: true
         type: string
       repo:
@@ -34,6 +35,11 @@ jobs:
     timeout-minutes: ${{ inputs.timeout-minutes }}
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        if: inputs.type == 'tool'
+        with:
+          go-version: '1.23'
 
       - id: up
         name: upstream detect
@@ -67,7 +73,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${{ inputs.tag }}"
-          # manifest.txt -> manifest.json（rolling 台账，含 upstream_sha）
           python3 - <<'PY'
           import json
           d = {}
@@ -83,8 +88,8 @@ jobs:
               --title "$TAG" --notes "component rolling release"
           gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}" \
             -f sha="$GITHUB_SHA" -F force=true >/dev/null 2>&1 || true
-          gh release upload "$TAG" out/* --clobber          # 先传新资产（覆盖同名）
+          gh release upload "$TAG" out/* --clobber
           for a in $(gh release view "$TAG" --json assets -q '.assets[].name'); do
-            [ -f "out/$a" ] || gh release delete-asset "$TAG" "$a" --yes   # 再清陈旧
+            [ -f "out/$a" ] || gh release delete-asset "$TAG" "$a" --yes
           done
           echo "published: $TAG @ ${{ steps.up.outputs.sha }}"

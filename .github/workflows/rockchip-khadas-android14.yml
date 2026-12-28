@@ -8,9 +8,14 @@ on:
   workflow_dispatch:
   push:
     branches: [master]
-    paths: ["overlay/android/khadas-android14/**"]
+    paths:
+      - "board.env"
+      - "overlay/android/khadas-android14/**"
   schedule:
     - cron: "0 20 * * 6"        # 周六上游跟随（detect 未变自动跳过）
+
+permissions:
+  contents: write
 
 concurrency:
   group: khadas-android14

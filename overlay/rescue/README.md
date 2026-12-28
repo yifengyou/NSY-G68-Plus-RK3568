@@ -1,6 +1,6 @@
 # rescue 板级文件（rkdev 救援分区镜像）
 
-对应 workflow: `.github/workflows/rkdev-rescue.yml`；内核源码仓: rockchip-ophub-linux-6.18.y（纯镜像）
+对应 workflow: `.github/workflows/rockchip-ophub-linux-6.18.yml`（主链）；内核源码仓: rockchip-ophub-linux-6.18.y（纯镜像）
 产物: `nsy-g68-rkdev.img`（内核 + initrd，initrd 内嵌 rkdev 工具，基底为 kdev 的 debian_trixie rootfs）
 
 | 文件/目录 | 作用 |

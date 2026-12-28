@@ -1,6 +1,6 @@
 # ophub-6.18（kernel）板级文件
 
-对应 workflow: `.github/workflows/rockchip-ophub-linux-6.18.yml`；源码仓: https://github.com/yifengyou/rockchip-ophub-linux-6.18.y（纯镜像）
+对应 workflow: `.github/workflows/rockchip-ophub-linux-6.18.yml`（主链：兼载 uboot/tool/rescue/assemble）；源码仓: https://github.com/yifengyou/rockchip-ophub-linux-6.18.y（纯镜像）
 产物发布: 本仓 release 固定 tag `ophub-6.18`（覆盖式 rolling）
 
 ## 放什么（构建时自动注入源码树）

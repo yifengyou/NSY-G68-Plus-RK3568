@@ -1,6 +1,6 @@
 # uboot-mainline（uboot）板级文件
 
-对应 workflow: `.github/workflows/rockchip-uboot-mainline.yml`；源码仓: https://github.com/yifengyou/rockchip-uboot-mainline（纯镜像）
+对应 workflow: `.github/workflows/rockchip-ophub-linux-6.18.yml`（主链）；源码仓: https://github.com/yifengyou/rockchip-uboot-mainline（纯镜像）
 产物发布: 本仓 release 固定 tag `uboot-mainline`（覆盖式 rolling）
 
 ## 放什么（构建时自动注入源码树）

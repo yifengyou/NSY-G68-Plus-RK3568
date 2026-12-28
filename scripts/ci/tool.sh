@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # ci/tool.sh —— rkdev 刷机工具（Golang, arm64 静态, 品牌编译嵌入）
-# 输入: board.env(RKDEV_TOOL_REPO/REF) + overlay/brand/rkdev.yaml
-# 产物: out/rkdev + out/manifest.txt
+# 输入: args: tag repo ref（_component-build.yml 传入；缺省回落 board.env）+ overlay/brand/rkdev.yaml
+# 产物: out/rkdev + out/manifest.txt（publish 步转 manifest.json）
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"; mkdir -p out; OUT="$ROOT/out"
 
+TAG="${1:-rkdev-tool}"
+REPO="${2:-${RKDEV_TOOL_REPO:-}}"
+REF="${3:-${RKDEV_TOOL_REF:-master}}"
+[ -n "$REPO" ] || { echo "tool: 缺 repo（参数或 board.env RKDEV_TOOL_REPO）" >&2; exit 1; }
+
 SRC="$(mktemp -d)/rkdev"
-git clone --depth 1 -b "${RKDEV_TOOL_REF:-master}" "https://github.com/${RKDEV_TOOL_REPO}.git" "$SRC"
+git clone --depth 1 -b "$REF" "https://github.com/${REPO}.git" "$SRC"
 SHA="$(git -C "$SRC" rev-parse HEAD)"
 
 # ---- 品牌配置（overlay/brand/rkdev.yaml；缺省回落 "rkdev"）----
@@ -34,8 +39,8 @@ file "$OUT/rkdev"
 
 cat > "$OUT/manifest.txt" <<EOF
 type=tool
-repo=${RKDEV_TOOL_REPO}
-ref=${RKDEV_TOOL_REF:-master}
+repo=${REPO}
+ref=${REF}
 upstream_sha=${SHA}
 title=${TITLE}
 outputs=rkdev

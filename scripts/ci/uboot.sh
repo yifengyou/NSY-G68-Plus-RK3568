@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ci/uboot.sh —— U-Boot（被 _component-build.yml 调用；args: tag repo ref）
-# tag: uboot-vendor（供应商树）/ uboot-mainline（主线树）= overlay/uboot/{tag}/
+# tag: uboot-mainline（默认主线树；供应商树如需再启用）= overlay/uboot/{tag}/
 # 产物: out/{idbloader.img, uboot.img} + out/manifest.txt（publish 步转 manifest.json）
 # 策略: overlay 优先，探测兜底（RK3568 惯用 defconfig/dts）
 set -euo pipefail

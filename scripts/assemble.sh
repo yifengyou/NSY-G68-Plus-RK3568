@@ -6,19 +6,19 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+if [ -f board.env ]; then . ./board.env; fi
 BND="${1:-bundle}"
 mkdir -p "$BND"
 TMP="$(mktemp -d)"
 
 # ---- tag -> bundle 子目录映射（约定优于配置）----
-# rkdev-tool -> tool/  rkdev-rescue -> rescue/  uboot-vendor -> uboot/  uboot-mainline -> uboot-mainline/
+# rkdev-tool -> tool/  rkdev-rescue -> rescue/  uboot-mainline -> uboot/  khadas-android* -> android/{tag}/
 # khadas-android* -> android/{tag}/  其余(内核) -> kernel/{tag}/
 area_of() {
   case "$1" in
     rkdev-tool)      echo "tool" ;;
     rkdev-rescue)    echo "rescue" ;;
-    uboot-vendor)    echo "uboot" ;;
-    uboot-mainline)  echo "uboot-mainline" ;;
+    uboot-mainline)  echo "uboot" ;;          # v1.7：uboot 默认主线树，bundle 内目录固定 uboot/
     khadas-android*) echo "android/$1" ;;
     *)               echo "kernel/$1" ;;
   esac
@@ -103,7 +103,7 @@ python3 - "$BND" "$rootfs_json" "$miss_json" <<'PYEOF'
 import json, os, sys, hashlib
 bnd, rf_path, miss_path = sys.argv[1:4]
 # 目录名 -> tag 逆映射（area_of 的特例）：bundle-changed.sh 按 tag 名查询 components
-SPECIAL = {"tool": "rkdev-tool", "rescue": "rkdev-rescue", "uboot": "uboot-vendor"}
+SPECIAL = {"tool": "rkdev-tool", "rescue": "rkdev-rescue", "uboot": "uboot-mainline"}
 components, missing = {}, json.load(open(miss_path))
 for dirpath, _, files in os.walk(bnd):
     if "manifest.json" not in files:

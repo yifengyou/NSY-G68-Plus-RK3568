@@ -8,9 +8,15 @@ on:
   workflow_dispatch:
   push:
     branches: [master]
-    paths: ["overlay/kernel/opencloudos/**"]
+    paths:
+      - "board.env"
+      - "overlay/blobs/**"
+      - "overlay/kernel/opencloudos/**"
   schedule:
     - cron: "0 20 * * 6"        # 周六上游跟随（detect 未变自动跳过）
+
+permissions:
+  contents: write
 
 concurrency:
   group: opencloudos
