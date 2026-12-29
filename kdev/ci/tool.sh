@@ -1,22 +1,20 @@
 #!/usr/bin/env bash
-# ci/tool.sh —— rkdev 刷机工具（Golang, arm64 静态, 品牌编译嵌入）
-# v1.10: ref=板分支——品牌配置 rkdev-brand.yaml 直接 commit 在 rkdev 仓板分支根
-# 输入: args: tag repo ref（各版本 workflow rkdev job 内联调用；缺省回落 board.env）
-# 产物: out/rkdev + out/manifest.txt（publish 步转 manifest.json）
+# ci/tool.sh —— rkdev 刷机工具（args: tag repo ref；Golang arm64 静态，品牌编译嵌入）
+# 品牌 = 板分支根 rkdev-brand.yaml（RKDEV_TITLE / RKDEV_TITLE_VAR），缺省回落 "rkdev"
+# 产物: out/rkdev
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"; mkdir -p out; OUT="$ROOT/out"
+if [ -f kdev/env/board.env ]; then set -a; . ./kdev/env/board.env; set +a; fi
 
 TAG="${1:-rkdev-tool}"
-REPO="${2:-${RKDEV_TOOL_REPO:-}}"
-REF="${3:-${RKDEV_TOOL_REF:-master}}"
-[ -n "$REPO" ] || { echo "tool: 缺 repo（参数或 board.env RKDEV_TOOL_REPO）" >&2; exit 1; }
+REPO="${2:-${RKDEV_TOOL_REPO:?board.env 需定义 RKDEV_TOOL_REPO}}"
+REF="${3:-${RKDEV_TOOL_REF:?board.env 需定义 RKDEV_TOOL_REF}}"
 
 SRC="$(mktemp -d)/rkdev"
 git clone --depth 1 -b "$REF" "https://github.com/${REPO}.git" "$SRC"
 SHA="$(git -C "$SRC" rev-parse HEAD)"
 
-# ---- 品牌配置（板分支根 rkdev-brand.yaml；缺省回落 "rkdev"）----
 BRAND="$SRC/rkdev-brand.yaml"
 TITLE="rkdev"
 TITLE_VAR="main.RKDEV_TITLE"
@@ -27,7 +25,7 @@ if [ -f "$BRAND" ]; then
   if [ -n "$V" ]; then TITLE_VAR="$V"; fi
 fi
 
-# ---- 构建（顶层 main 包优先，cmd/rkdev 兜底；-X 指向不存在 symbol 仅告警不致败）----
+# 构建（顶层 main 包优先，cmd/rkdev 兜底）
 LDFLAGS="-s -w -X ${TITLE_VAR}=${TITLE}"
 cd "$SRC"
 if ! CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$LDFLAGS" -o "$OUT/rkdev" . ; then
@@ -46,4 +44,4 @@ upstream_sha=${SHA}
 title=${TITLE}
 outputs=rkdev
 EOF
-echo "tool.sh done: $(ls -l "$OUT")"
+echo "tool.sh done"

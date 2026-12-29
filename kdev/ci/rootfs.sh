@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# ci/rootfs.sh —— rootfs / AOSP 引用（引用式集成：版本集仅记 URL+sha256，rkdev 刷机时联网拉取）
-# linux 版本: kdev 各发行版 rootfs refs；android 版本: 本仓 aosp-prebuilt 资产 refs
-# 可选实体: RKDEV_ROOTFS_SNAPSHOT=true（linux）/ RKDEV_AOSP_STITCH=true（android）→ 下载入 out/
-# 输入: args: TAG + board.env；产物: out/rootfs-refs.json（+可选快照/缝合实体）
+# ci/rootfs.sh —— rootfs/AOSP 引用（版本集仅记 URL+sha256，rkdev 刷机时联网拉取）
+# linux: kdev 各发行版 rootfs；android: 本仓 aosp-prebuilt；快照/缝合开关见 board.env
+# 产物: out/rootfs-refs.json（+可选快照/缝合实体）
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"; mkdir -p out; OUT="$ROOT/out"
-if [ -f kdev/env/board.env ]; then . ./kdev/env/board.env; fi
+if [ -f kdev/env/board.env ]; then set -a; . ./kdev/env/board.env; set +a; fi
 TAG="${1:?用法: rootfs.sh <版本tag>}"
 TMP="$(mktemp -d)"
 
@@ -19,7 +18,7 @@ append_ref() {  # name url sha256
 append_miss() {
   jq --arg m "$1" '. + [$m]' "$miss" > "$miss.new" && mv "$miss.new" "$miss"
 }
-digest_of() {  # repo tag asset —— release 资产 digest 优先，缺失则下载计算
+digest_of() {  # repo tag asset —— release digest 优先，缺失则下载计算
   local d
   d="$(gh release view "$2" -R "$1" --json assets \
         -q ".assets[] | select(.name == \"$3\") | .digest // empty" 2>/dev/null | head -1 || true)"
@@ -33,7 +32,7 @@ digest_of() {  # repo tag asset —— release 资产 digest 优先，缺失则�
 
 case "$TAG" in
   khadas-android*)
-    # ---- AOSP 预置引用（固定 img 存本仓 aosp-prebuilt tag；缝合=引用可切换）----
+    # AOSP 预置引用（本仓 aosp-prebuilt tag）
     if ! gh release view "${RKDEV_AOSP_PREBUILT_TAG}" >/dev/null 2>&1; then
       append_miss "aosp-prebuilt(tag 不存在: ${RKDEV_AOSP_PREBUILT_TAG})"
     else
@@ -53,7 +52,7 @@ case "$TAG" in
     fi
     ;;
   *)
-    # ---- kdev rootfs 引用（URL+sha256；snapshot 可选实体入包）----
+    # kdev rootfs 引用（URL+sha256；snapshot 可选实体入包）
     for rf in ${RKDEV_ROOTFS_DISTROS:-}; do
       vendor="${rf%%_*}"; release="${rf#*_}"
       asset="$(gh release view "${vendor}-rootfs" -R "${RKDEV_ROOTFS_REPO:-yifengyou/kdev}" --json assets \
@@ -72,5 +71,4 @@ case "$TAG" in
 esac
 
 jq -n --slurpfile r "$refs" --slurpfile m "$miss" '{refs: $r[0], missing: $m[0]}' > "$OUT/rootfs-refs.json"
-echo "rootfs.sh(${TAG}): $(jq -r '.refs | length' "$OUT/rootfs-refs.json") refs, \
-$(jq -r '.missing | length' "$OUT/rootfs-refs.json") missing"
+echo "rootfs.sh(${TAG}): $(jq -r '.refs | length' "$OUT/rootfs-refs.json") refs, $(jq -r '.missing | length' "$OUT/rootfs-refs.json") missing"

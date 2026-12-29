@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# ci/android.sh —— Android 内核（被对应版本 workflow boot job 内联调用；args: tag repo ref）
-# 范围: 仅 boot.img + dtbo.img；AOSP 其余固定 img 缝合（需求 §3.5）
-# v1.10: ref=板分支——dts/dtso/defconfig 直接 commit 在组件仓板分支树内（同 kernel.sh 约定），无注入步骤
-# 产物: out/{boot.img, dtbo.img} + out/manifest.txt（publish 步转 manifest.json）
+# ci/android.sh —— Android 内核（args: tag repo ref=板分支；仅 boot.img + dtbo.img，AOSP 其余固定 img 缝合）
+# 板分支树内自带 dts/dtso/defconfig；缺失探测兜底，记 manifest notes
+# 产物: out/{boot.img, dtbo.img}
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"; mkdir -p out; OUT="$ROOT/out"
+if [ -f kdev/env/board.env ]; then set -a; . ./kdev/env/board.env; set +a; fi
 
-TAG="$1"; REPO="$2"; REF="${3:?用法: android.sh <tag> <repo> <ref=板分支>}"
+TAG="$1"; REPO="$2"; REF="${3:?用法: android.sh <tag> <repo> <ref>}"
 SRC="$(mktemp -d)/a"
 git clone --depth 1 -b "$REF" "https://github.com/${REPO}.git" "$SRC"
 SHA="$(git -C "$SRC" rev-parse HEAD)"
@@ -17,11 +17,9 @@ sudo apt-get update -qq >/dev/null
 sudo apt-get install -y -qq gcc-aarch64-linux-gnu ccache >/dev/null 2>&1 || true
 export PATH="/usr/lib/ccache:$PATH"
 
-# ---- dts/dtbo：板分支树内自带（固定路径约定 arch/arm64/boot/dts/rockchip/）----
 DTB_EXPECT="rk3568-nsy-g68-plus.dtb"
-DTBO_EXPECT="rk3568-nsy-g68-plus.dtbo"
 
-# ---- defconfig：板分支 rkdev_{board}_android_defconfig 优先，树内 rockchip 系兜底 ----
+# defconfig: 板分支 rkdev_{board}_android_defconfig 优先，树内 rockchip 系兜底
 if [ -f "$SRC/arch/arm64/configs/rkdev_${RKDEV_BOARD}_android_defconfig" ]; then
   DEF="rkdev_${RKDEV_BOARD}_android_defconfig"
 else
@@ -30,12 +28,11 @@ else
   NOTES="${NOTES}fallback-defconfig(${DEF});"
 fi
 
-# ---- 编译内核 ----
 make -C "$SRC" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- "$DEF" >/tmp/android-${TAG}-build.log 2>&1
 make -C "$SRC" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)" Image dtbs >>/tmp/android-${TAG}-build.log 2>&1
 
-# ---- dtb/dtbo 探测 ----
-DTB="$(cd "$SRC" && { find arch/arm64/boot/dts -name "${DTB_EXPECT%.dtb}*.dtb" -print -quit; } )"
+# dtb/dtbo 探测
+DTB="$(cd "$SRC" && find arch/arm64/boot/dts -name "${DTB_EXPECT%.dtb}*.dtb" -print -quit)"
 if [ -z "$DTB" ]; then
   DTB="$(cd "$SRC" && find arch/arm64/boot/dts -name 'rk3568*.dtb' -print -quit)"
   if [ -n "$DTB" ]; then NOTES="${NOTES}fallback-dtb=$(basename "$DTB");"; fi
@@ -44,7 +41,7 @@ fi
 DTBO="$(cd "$SRC" && find arch/arm64/boot/dts -name '*.dtbo' -print -quit)"
 if [ -z "$DTBO" ]; then NOTES="${NOTES}dtbo-missing;"; fi
 
-# ---- 打包（mkbootimg；⏸ 格式待定案）----
+# 打包（mkbootimg，格式 ⏸ 待定案）
 gzip -9 -c "$SRC/arch/arm64/boot/Image" > /tmp/Image.gz
 NEED_PACK=1
 if command -v mkbootimg >/dev/null 2>&1; then :;
@@ -78,4 +75,4 @@ dtb=$(basename "$DTB")
 outputs=boot.img,dtbo.img
 notes=${NOTES}
 EOF
-echo "android.sh(${TAG}) done: $(ls -l "$OUT" | head)"
+echo "android.sh(${TAG}) done"

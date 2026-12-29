@@ -1,30 +1,17 @@
-# partition.yaml —— NSY-G68-Plus（RK3568）分区与引导
-# 引导链: uboot -> (boot -> rootfs/android) / (recovery: rkdev rescue 分区，U-Boot 按键/命令跳入)
-# set.sh 据此渲染 parameter.txt 与 flash.sh（每个版本完整集内一份；rkdev 工具可直接执行刷写）
-# ⚠ size 为占位初值，待按实际 eMMC 布局校准（需求.md ⏸ 项：分区大小暂不考虑，先给可用默认）
+# partition.yaml —— 分区与引导（set.sh 渲染 parameter.txt + flash.sh）
+# nsy-g68 默认 SPI 引导（board.env RKDEV_BOOT_MEDIA）：loader 驻 SPI，eMMC 只放下列分区
+# size 为占位值待校准；rootfs 引用式（manifest 记 URL+sha256）
 
 board: nsy-g68
 soc: rk3568
 bootflow: |
-  ROM -> idbloader(TPL/SPL) -> uboot.img(TEE+U-Boot)
-  uboot -> boot(正常内核) -> rootfs(发行版，引用式) / android
-  uboot -> recovery(rkdev 救援，按键/命令跳入，纯内存运行)
+  ROM -> spi(idbloader -> uboot)
+  uboot -> boot -> rootfs(引用式) / android
+  uboot -> rescue(按键/命令跳入，纯内存)
 
-partitions:
-  - name: uboot
-    size: 4M                      # idbloader + uboot.img（SPI/emmc 按 Rockchip loader 惯例布局）
-    images: ["uboot/idbloader.img", "uboot/uboot.img"]
-  - name: boot
-    size: 16M
-    image: "boot/boot.img"          # 版本集内固定路径（每版本一条完整链；换版本=换整套版本集）
-  - name: recovery
-    size: 128M
-    image: "rescue/nsy-g68-rkdev.img"       # rkdev 救援分区
-  - name: rootfs
-    size: 0                             # 0 = 剩余空间
-    rootfs_ref: "debian_trixie"          # 引用式：manifest 记 kdev URL+sha256，rkdev 刷机时联网拉取
-  - name: misc
-    size: 4M
-  - name: aosp
-    size: 0                             # 启用 Android 时：system/vendor 等固定 img（android/aosp/）
-    optional: true
+partitions:              # eMMC 数据分区（SPI 引导，loader 不占分区；eMMC 引导板可自定 uboot 分区）
+  - { name: boot,     size: 16M,  image: "boot/boot.img" }
+  - { name: recovery, size: 128M, image: "rescue/nsy-g68-rkdev.img" }
+  - { name: rootfs,   size: 0,    rootfs_ref: "debian_trixie" }
+  - { name: misc,     size: 4M }
+  - { name: aosp,     size: 0,    optional: true }

@@ -2,8 +2,8 @@
 
 > 架构：板仓集中构建；**每内核 workflow = 该版本完整固件链**（v1.10：uboot+rkdev+rescue+boot+rootfs 全内联，产物=版本完整集）
 > 板级模式（v1.10）：板级文件 commit 在**各组件仓板分支**（`nsy-g68`，裸板ID），master=纯上游零板级；本仓无 overlay
-> 引导链：`uboot -> (boot -> rootfs/android)`，`uboot -> rkdev rescue`（按键/命令跳入）
-> 设计依据：主仓 `总体设计架构.md` v1.10 / `需求.md` v1.10
+> 引导链（nsy-g68 SPI 引导，`RKDEV_BOOT_MEDIA=spi`）：`spi_uboot -> (boot -> rootfs/android)`，`spi_uboot -> rkdev rescue`（按键/命令跳入；loader 驻 SPI）
+> 设计依据：主仓 `总体设计架构.md` v1.10.1 / `需求.md` v1.10.1
 
 ## 一、文件地图
 
@@ -15,7 +15,7 @@ kdev/                          构建体系统一归位（bin/ci/env/conf 四分
   ci/                            组件构建脚本（一组件一脚本，v1.10 无注入逻辑：clone 板分支即编）
     uboot.sh  tool.sh  kernel.sh  android.sh
     rescue.sh  rootfs.sh  set.sh
-  env/board.env                  板级清单（唯一事实源）：板分支名、版本清单 RKDEV_VERSIONS、板级源、rootfs/AOSP、归档策略
+  env/board.env                  板级清单（唯一事实源）：板ID/板分支名/引导介质、版本清单 RKDEV_VERSIONS、板级源、rootfs/AOSP、归档策略
   conf/partition.yaml            分区表（set.sh 渲染 parameter.txt + flash.sh，随每版本集发布）
 .github/workflows/             16 个版本 workflow（GitHub 固定路径；每版本一条完整链，六 job 内联，无 reusable）
   rockchip-ophub-linux-6.18.yml  ★默认版本（RKDEV_DEFAULT_VERSION；救援基线同仓 6.18.y 板分支）
@@ -81,6 +81,7 @@ gh release create aosp-prebuilt --title "AOSP prebuilt" --notes "固定 img 预�
 | 单编某版本 | `gh workflow run <版本 workflow>`（或 Actions 页 Run workflow） |
 | 上游跟随 | **全自动**：周六 20:00 各 workflow detect 板分支 sha；未变 skip，set carry-forward 补齐；全未变不归档 |
 | 改构建脚本/配置 | 改 `kdev/` → push 触发全部 16 个 workflow 全链重建 |
+| 改引导介质 | 改 `kdev/env/board.env` `RKDEV_BOOT_MEDIA`（spi/emmc）+ `partition.yaml` 分区表 → push 全链重建 |
 | 增删版本 | 改 `kdev/env/board.env` RKDEV_VERSIONS + 增删组件仓板分支 与 workflow 文件 |
 
 ## 五、跑通后待补齐（骨架探测兜底会标注在 manifest notes）
@@ -90,6 +91,7 @@ gh release create aosp-prebuilt --title "AOSP prebuilt" --notes "固定 img 预�
 3. `flash.sh` 刷写命令（rkdev 功能清单定案后启用，当前为注释模板）
 4. boot.img/dtbo.img 打包格式（mkbootimg 默认，⏸ 定案后改 ci 脚本）
 5. `RKDEV_ROOTFS_DISTROS` 发行版清单初值（kdev 各 vendor-rootfs tag 就绪后校准）
+6. SPI 镜像拼装格式（idbloader+uboot 合并整片镜像，⏸ 定案后启用；当前 flash.sh 按两文件写 SPI）
 
 ## 六、判定与排查
 

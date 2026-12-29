@@ -1,15 +1,13 @@
 #!/usr/bin/env bash
-# ci/kernel.sh —— Linux 内核（被对应版本 workflow boot job 内联调用；args: tag repo ref）
-# v1.10: ref=板分支（{板ID}）——dts/defconfig/patches 直接 commit 在组件仓板分支树内，无注入步骤
-#        板分支约定: dts→arch/arm64/boot/dts/rockchip/；defconfig→arch/arm64/configs/rkdev_${RKDEV_BOARD}_defconfig；
-#                    blobs→板分支根 rkdev-blobs/（打包进 modules lib/firmware/rkdev-board/）
-# 产物: out/{boot.img, modules.tar.xz, config} + out/manifest.txt（publish 步转 manifest.json）
-# 策略: 板分支树内自带优先，探测兜底，manifest notes 标注
+# ci/kernel.sh —— Linux 内核（args: tag repo ref=板分支）
+# 板分支树内自带 dts/defconfig/rkdev-blobs，clone 即编；缺失探测兜底，记 manifest notes
+# 产物: out/{boot.img, modules.tar.xz, config}
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"; mkdir -p out; OUT="$ROOT/out"
+if [ -f kdev/env/board.env ]; then set -a; . ./kdev/env/board.env; set +a; fi
 
-TAG="$1"; REPO="$2"; REF="${3:?用法: kernel.sh <tag> <repo> <ref=板分支>}"
+TAG="$1"; REPO="$2"; REF="${3:?用法: kernel.sh <tag> <repo> <ref>}"
 SRC="$(mktemp -d)/k"
 git clone --depth 1 -b "$REF" "https://github.com/${REPO}.git" "$SRC"
 SHA="$(git -C "$SRC" rev-parse HEAD)"
@@ -19,10 +17,9 @@ sudo apt-get update -qq >/dev/null
 sudo apt-get install -y -qq gcc-aarch64-linux-gnu ccache >/dev/null 2>&1 || true
 export PATH="/usr/lib/ccache:$PATH"
 
-# ---- dts：板分支树内自带（固定路径约定 arch/arm64/boot/dts/rockchip/）----
 DTB_EXPECT="rk3568-nsy-g68-plus.dtb"
 
-# ---- defconfig：板分支 rkdev_{board}_defconfig 优先，上游 defconfig 兜底 ----
+# defconfig: 板分支 rkdev_{board}_defconfig 优先，上游兜底
 if [ -f "$SRC/arch/arm64/configs/rkdev_${RKDEV_BOARD}_defconfig" ]; then
   DEF="rkdev_${RKDEV_BOARD}_defconfig"
 else
@@ -30,11 +27,10 @@ else
   NOTES="${NOTES}default-defconfig;"
 fi
 
-# ---- 编译（Image + dtbs + modules）----
 make -C "$SRC" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- "$DEF" >/tmp/kernel-${TAG}-build.log 2>&1
 make -C "$SRC" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)" Image dtbs modules >>/tmp/kernel-${TAG}-build.log 2>&1
 
-# ---- dtb 探测（ophub 树: product/；Rockchip SDK 树: rockchip/）----
+# dtb 探测（ophub 树 product/，SDK 树 rockchip/）
 DTB="$(cd "$SRC" && { ls "arch/arm64/boot/dts/product/$DTB_EXPECT" 2>/dev/null || \
                        ls "arch/arm64/boot/dts/rockchip/$DTB_EXPECT" 2>/dev/null || \
                        find arch/arm64/boot/dts -name "$DTB_EXPECT" -print -quit; } | head -1)"
@@ -44,11 +40,10 @@ if [ -z "$DTB" ]; then
 fi
 [ -n "$DTB" ] || { echo "kernel(${TAG}): 无 dtb，请在板分支 ${REPO}@${REF} 的 arch/arm64/boot/dts/rockchip/ 补 dts" >&2; exit 1; }
 
-# ---- modules + 板级 blobs 打包 ----
+# modules + 板级 blobs（板分支根 rkdev-blobs/ → lib/firmware/rkdev-board/）
 MODDIR="$(mktemp -d)"
 make -C "$SRC" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
      INSTALL_MOD_PATH="$MODDIR" modules_install >/dev/null 2>&1
-# 板级固件 blobs：GPU(libmali)、WiFi/BT firmware（v1.10：板分支根 rkdev-blobs/）
 if [ -d "$SRC/rkdev-blobs" ]; then
   mkdir -p "$MODDIR/lib/firmware/rkdev-board"
   cp -a "$SRC/rkdev-blobs/." "$MODDIR/lib/firmware/rkdev-board/"
@@ -60,7 +55,7 @@ fi
   { echo "kernel(${TAG}): modules 打包失败" >&2; exit 1; }
 rm -rf "$MODDIR"
 
-# ---- boot.img（⏸ 格式待定案；mkbootimg 默认）----
+# boot.img（mkbootimg，格式 ⏸ 待定案）
 gzip -9 -c "$SRC/arch/arm64/boot/Image" > /tmp/Image.gz
 NEED_PACK=1
 if command -v mkbootimg >/dev/null 2>&1; then :;
@@ -88,4 +83,4 @@ dtb=$(basename "$DTB")
 outputs=boot.img,modules.tar.xz,config
 notes=${NOTES}
 EOF
-echo "kernel.sh(${TAG}) done: $(ls -l "$OUT" | head)"
+echo "kernel.sh(${TAG}) done"

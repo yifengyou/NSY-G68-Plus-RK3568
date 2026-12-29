@@ -1,9 +1,6 @@
-# rockchip-armbian-kernel.yml —— armbian-kernel 版本完整固件链（v1.10：uboot+rkdev+rescue+boot+rootfs 全内联，产物=该版本完整集；ref=板分支）
-# boot 内核源码仓: https://github.com/yifengyou/rockchip-armbian-kernel（master=纯上游镜像；零凭证 clone 板分支）
-# 板级源（全版本集共用）: uboot=yifengyou/rockchip-uboot-mainline rkdev=yifengyou/rkdev
-#                        救援内核基线=yifengyou/rockchip-ophub-linux-6.18.y（固定 6.18.y）
-# 板级文件: 各组件仓板分支 nsy-g68（dts/defconfig/blobs/品牌/rescue-init 直接 commit；master 零板级）
-# 产物: 版本完整集（rolling tag `armbian-kernel` 覆盖式 + 不可变归档 `{board}-armbian-kernel-bundle-v…`）
+# armbian-kernel 版本完整固件链（uboot/rkdev/boot/rootfs/rescue/set 六 job 内联，产物=该版本完整集）
+# 源: 各组件仓板分支 nsy-g68（板级文件树内，master 零板级）；配置脚本自读 kdev/env/board.env
+# 产物: rolling tag `armbian-kernel`（覆盖式）+ 不可变归档 `{board}-armbian-kernel-bundle-v…`
 name: armbian-kernel
 
 on:
@@ -13,7 +10,7 @@ on:
     paths:
       - "kdev/**"
   schedule:
-    - cron: "0 20 * * 6"              # 周六跟随（master 快进/板分支变化 → detect 触发重建；未变 skip，set 兜底补齐）
+    - cron: "0 20 * * 6"              # 周六跟随（板分支 sha 变 → 重建；未变 skip，set 兜底）
 
 permissions:
   contents: write
@@ -36,7 +33,7 @@ jobs:
           SHA=$(git ls-remote https://github.com/yifengyou/rockchip-uboot-mainline.git nsy-g68 | awk 'NR==1{print $1}')
           OLD=""
           if gh release view armbian-kernel >/dev/null 2>&1; then
-            gh release download armbian-kernel -p manifest.json -O /tmp/m.json >/dev/null 2>&1 || true
+            gh release download armbian-kernel -p set_manifest.json -O /tmp/m.json >/dev/null 2>&1 || true
             OLD=$(jq -r '.components.uboot.upstream_sha // empty' /tmp/m.json 2>/dev/null || true)
           fi
           if [ "${{ github.event_name }}" != "schedule" ] || [ -z "$OLD" ] || [ "$OLD" != "$SHA" ]; then
@@ -47,10 +44,8 @@ jobs:
       - name: build（uboot）
         if: steps.up.outputs.skip != 'true'
         run: |
-          . ./kdev/env/board.env
           ./kdev/ci/uboot.sh uboot-mainline yifengyou/rockchip-uboot-mainline nsy-g68
-          # ---- 按板定制区：SPI 固件拼装（idbloader+uboot 合并 spi 镜像，格式 ⏸）；
-          #      供应商树切换：repo/ref 换 rockchip-uboot/uboot-vendor + 其板分支 ----
+          # 按板定制区: SPI 镜像拼装（⏸ 格式定案启用）/ 供应商树（repo/ref 换 rockchip-uboot + 其板分支）
       - name: skip marker
         if: steps.up.outputs.skip == 'true'
         run: |
@@ -77,7 +72,7 @@ jobs:
           SHA=$(git ls-remote https://github.com/yifengyou/rkdev.git nsy-g68 | awk 'NR==1{print $1}')
           OLD=""
           if gh release view armbian-kernel >/dev/null 2>&1; then
-            gh release download armbian-kernel -p manifest.json -O /tmp/m.json >/dev/null 2>&1 || true
+            gh release download armbian-kernel -p set_manifest.json -O /tmp/m.json >/dev/null 2>&1 || true
             OLD=$(jq -r '.components.tool.upstream_sha // empty' /tmp/m.json 2>/dev/null || true)
           fi
           if [ "${{ github.event_name }}" != "schedule" ] || [ -z "$OLD" ] || [ "$OLD" != "$SHA" ]; then
@@ -88,7 +83,6 @@ jobs:
       - name: build（rkdev 品牌嵌入）
         if: steps.up.outputs.skip != 'true'
         run: |
-          . ./kdev/env/board.env
           ./kdev/ci/tool.sh rkdev-tool yifengyou/rkdev nsy-g68
       - name: skip marker
         if: steps.up.outputs.skip == 'true'
@@ -113,7 +107,7 @@ jobs:
           SHA=$(git ls-remote https://github.com/yifengyou/rockchip-armbian-kernel.git nsy-g68 | awk 'NR==1{print $1}')
           OLD=""
           if gh release view armbian-kernel >/dev/null 2>&1; then
-            gh release download armbian-kernel -p manifest.json -O /tmp/m.json >/dev/null 2>&1 || true
+            gh release download armbian-kernel -p set_manifest.json -O /tmp/m.json >/dev/null 2>&1 || true
             OLD=$(jq -r '.components.boot.upstream_sha // empty' /tmp/m.json 2>/dev/null || true)
           fi
           if [ "${{ github.event_name }}" != "schedule" ] || [ -z "$OLD" ] || [ "$OLD" != "$SHA" ]; then
@@ -124,7 +118,6 @@ jobs:
       - name: build（armbian-kernel）
         if: steps.up.outputs.skip != 'true'
         run: |
-          . ./kdev/env/board.env
           ./kdev/ci/kernel.sh armbian-kernel yifengyou/rockchip-armbian-kernel nsy-g68
       - name: skip marker
         if: steps.up.outputs.skip == 'true'
@@ -145,7 +138,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          . ./kdev/env/board.env
           ./kdev/ci/rootfs.sh armbian-kernel
       - name: export
         uses: actions/upload-artifact@v4
@@ -168,12 +160,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          . ./kdev/env/board.env
           K_SHA=$(git ls-remote https://github.com/yifengyou/rockchip-ophub-linux-6.18.y.git nsy-g68 | awk 'NR==1{print $1}')
           T_SHA=$(git ls-remote https://github.com/yifengyou/rkdev.git nsy-g68 | awk 'NR==1{print $1}')
           OLD_K=""; OLD_T=""
           if gh release view armbian-kernel >/dev/null 2>&1; then
-            gh release download armbian-kernel -p manifest.json -O /tmp/m.json >/dev/null 2>&1 || true
+            gh release download armbian-kernel -p set_manifest.json -O /tmp/m.json >/dev/null 2>&1 || true
             OLD_K=$(jq -r '.components.rescue.upstream_sha // empty' /tmp/m.json 2>/dev/null || true)
             OLD_T=$(jq -r '.components.rescue.tool_sha // empty' /tmp/m.json 2>/dev/null || true)
           fi
@@ -187,7 +178,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          . ./kdev/env/board.env
           mkdir -p out-tool
           if [ -f fresh-rkdev/rkdev ]; then
             cp fresh-rkdev/rkdev out-tool/rkdev                            # 同 run rkdev job 产物
@@ -221,7 +211,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          . ./kdev/env/board.env
           if [ "${{ github.event_name }}" != "schedule" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
@@ -232,7 +221,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RKDEV_EVENT: ${{ github.event_name }}
         run: |
-          . ./kdev/env/board.env
           ./kdev/ci/set.sh armbian-kernel
       - name: publish + archive
         if: steps.changed.outputs.changed == 'true'
@@ -240,13 +228,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           . ./kdev/env/board.env
-          # 资产名 = set 内路径下划线化（硬链接零拷贝）
+          # 资产名 = set_ + set 内路径下划线化（硬链接零拷贝）
           mkdir -p .upload
           (cd set && find . -type f | while IFS= read -r f; do
-             ln "$f" "../.upload/${f//\//_}" 2>/dev/null || cp "$f" "../.upload/${f//\//_}"
+             f="${f#./}"; ln "$f" "../.upload/set_${f//\//_}" 2>/dev/null || cp "$f" "../.upload/set_${f//\//_}"
            done)
           (cd .upload && find . -type f -exec sha256sum {} \; > SHA256SUMS)
-          # ① rolling 版本 tag（覆盖式：先传新再清旧，永不先删后建）
+          # ① rolling 版本 tag（覆盖式，先传新再清旧）
           gh release view armbian-kernel >/dev/null 2>&1 || \
             gh release create armbian-kernel --target "$GITHUB_SHA" --title "armbian-kernel" --notes "version rolling release"
           gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/armbian-kernel" \
@@ -255,7 +243,7 @@ jobs:
           for a in $(gh release view armbian-kernel --json assets -q '.assets[].name'); do
             [ -f ".upload/$a" ] || gh release delete-asset armbian-kernel "$a" --yes
           done
-          # ② 不可变归档系列（{board}-armbian-kernel-bundle-v…；schedule 快照按 RKDEV_ARCHIVE_KEEP 瘦身）
+          # ② 不可变归档 + schedule 快照瘦身（RKDEV_ARCHIVE_KEEP）
           ATAG="${RKDEV_BUNDLE_PREFIX}-armbian-kernel-bundle-v$(date -u +%Y%m%d-%H%M)-$(echo "$GITHUB_SHA" | cut -c1-7)"
           gh release create "$ATAG" --target "$GITHUB_SHA" \
             --title "${RKDEV_BOARD} armbian-kernel $(date -u +%F)" \
