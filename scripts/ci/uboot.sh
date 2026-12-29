@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ci/uboot.sh —— U-Boot（被 _component-build.yml 调用；args: tag repo ref）
+# ci/uboot.sh —— U-Boot（被各版本 workflow uboot job 内联调用；args: tag repo ref）
 # tag: uboot-mainline（默认主线树；供应商树如需再启用）= overlay/uboot/{tag}/
 # 产物: out/{idbloader.img, uboot.img} + out/manifest.txt（publish 步转 manifest.json）
 # 策略: overlay 优先，探测兜底（RK3568 惯用 defconfig/dts）
@@ -18,7 +18,7 @@ NOTES=""
 
 sudo apt-get update -qq >/dev/null
 sudo apt-get install -y -qq gcc-aarch64-linux-gnu ccache bison flex bc libssl-dev \
-  python3-dev python3-pyelftools swig >/dev/null 2>&1 || true
+  python3-dev python3-pyelftools swig u-boot-tools >/dev/null 2>&1 || true
 export PATH="/usr/lib/ccache:$PATH"
 
 # ---- 注入板级 dts（U-Boot 惯例 arch/arm/dts/）----

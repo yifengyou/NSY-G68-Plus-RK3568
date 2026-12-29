@@ -1,6 +1,6 @@
 # partition.yaml —— NSY-G68-Plus（RK3568）分区与引导
 # 引导链: uboot -> (boot -> rootfs/android) / (recovery: rkdev rescue 分区，U-Boot 按键/命令跳入)
-# assemble.sh 据此渲染 parameter.txt 与 flash.sh（rkdev 工具可直接执行刷写）
+# set.sh 据此渲染 parameter.txt 与 flash.sh（每个版本完整集内一份；rkdev 工具可直接执行刷写）
 # ⚠ size 为占位初值，待按实际 eMMC 布局校准（需求.md ⏸ 项：分区大小暂不考虑，先给可用默认）
 
 board: nsy-g68
@@ -16,7 +16,7 @@ partitions:
     images: ["uboot/idbloader.img", "uboot/uboot.img"]
   - name: boot
     size: 16M
-    image: "kernel/ophub-6.18/boot.img"     # 默认引导内核（bundle 内 13 版本并列，刷机可换）
+    image: "boot/boot.img"          # 版本集内固定路径（每版本一条完整链；换版本=换整套版本集）
   - name: recovery
     size: 128M
     image: "rescue/nsy-g68-rkdev.img"       # rkdev 救援分区

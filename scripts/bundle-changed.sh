@@ -1,33 +1,44 @@
 #!/usr/bin/env bash
-# bundle-changed.sh —— assemble 的 schedule 判定：各组件 rolling manifest 与最新 bundle manifest 对比
-# 任一组件 upstream_sha/tool_sha 变化，或板仓 commit 变化 -> true；全部一致 -> false
-# 用法: ./scripts/bundle-changed.sh   (GH_TOKEN 在环境；board.env 已 source 或脚本自读)
+# bundle-changed.sh —— set job 的 schedule 判定（v1.9 按版本）：版本集 manifest vs 当前上游 sha
+# boot/uboot/tool/rescue 任一上游变化，或版本集缺失 -> true；全部一致 -> false
+# 用法: ./scripts/bundle-changed.sh <版本tag>   (GH_TOKEN 在环境；board.env 已 source 或脚本自读)
 set -euo pipefail
 if [ -f board.env ]; then . ./board.env; fi
-
-PREFIX="${RKDEV_BUNDLE_PREFIX:-nsy-g68}"
-LATEST=$(gh release list --limit 50 --json tagName \
-  | jq -r --arg p "${PREFIX}-bundle-v" '.[] | select(.tagName | startswith($p)) | .tagName' | head -1)
-
-if [ -z "$LATEST" ]; then echo true; exit 0; fi
+TAG="${1:?用法: bundle-changed.sh <版本tag>}"
 TMP=$(mktemp -d)
-gh release download "$LATEST" -p manifest.json -O "$TMP/last.json" >/dev/null 2>&1 || { echo true; exit 0; }
 
+if ! gh release view "$TAG" >/dev/null 2>&1; then echo true; exit 0; fi
+gh release download "$TAG" -p manifest.json -O "$TMP/m.json" >/dev/null 2>&1 || { echo true; exit 0; }
+
+cur() { git ls-remote "https://github.com/$1.git" "${2:-master}" | awk 'NR==1{print $1}'; }
 CHANGED=0
-for tag in ${RKDEV_COMPONENTS}; do
-  # 组件当前 rolling manifest
-  if ! gh release view "$tag" >/dev/null 2>&1; then
-    CHANGED=1; echo "changed: component tag 缺失 $tag" >&2; continue
-  fi
-  gh release download "$tag" -p manifest.json -O "$TMP/$tag.json" >/dev/null 2>&1 || { CHANGED=1; continue; }
-  NEW_UP=$(jq -r '.upstream_sha // empty' "$TMP/$tag.json")
-  NEW_TL=$(jq -r '.tool_sha // empty' "$TMP/$tag.json")
-  OLD_UP=$(jq -r --arg t "$tag" '.components[$t].upstream_sha // empty' "$TMP/last.json")
-  OLD_TL=$(jq -r --arg t "$tag" '.components[$t].tool_sha // empty' "$TMP/last.json")
-  if [ "$NEW_UP" != "$OLD_UP" ] || { [ -n "$NEW_TL" ] && [ "$NEW_TL" != "$OLD_TL" ]; }; then
-    CHANGED=1; echo "changed: $tag (${OLD_UP:0:7} -> ${NEW_UP:0:7})" >&2
-  fi
+
+# boot：repo 记在版本集 manifest（自描述）
+BREPO=$(jq -r '.components.boot.repo // empty' "$TMP/m.json")
+if [ -z "$BREPO" ]; then
+  echo "changed: boot repo 未知（首建或 manifest 残缺）" >&2; echo true; exit 0
+fi
+OLD=$(jq -r '.components.boot.upstream_sha // empty' "$TMP/m.json")
+NEW=$(cur "$BREPO")
+[ "$NEW" = "$OLD" ] || { CHANGED=1; echo "changed: boot (${OLD:0:7} -> ${NEW:0:7})" >&2; }
+
+# uboot / tool（板级源，board.env 声明）
+for c in uboot:"${RKDEV_UBOOT_REPO:?}" tool:"${RKDEV_TOOL_REPO:?}"; do
+  name="${c%%:*}"; repo="${c#*:}"
+  OLD=$(jq -r ".components.$name.upstream_sha // empty" "$TMP/m.json")
+  NEW=$(cur "$repo")
+  [ "$NEW" = "$OLD" ] || { CHANGED=1; echo "changed: $name" >&2; }
 done
+
+# rescue：救援内核 sha + 内嵌工具 sha 双查（基线固定 6.18.y）
+R_OLD=$(jq -r '.components.rescue.upstream_sha // empty' "$TMP/m.json")
+R_NEW=$(cur "${RKDEV_RESCUE_REPO:?}" "${RKDEV_RESCUE_REF:-master}")
+T_OLD=$(jq -r '.components.rescue.tool_sha // empty' "$TMP/m.json")
+T_NEW=$(cur "${RKDEV_TOOL_REPO:?}" "${RKDEV_TOOL_REF:-master}")
+if [ "$R_OLD" != "$R_NEW" ] || [ "$T_OLD" != "$T_NEW" ]; then
+  CHANGED=1; echo "changed: rescue (kernel ${R_OLD:0:7}->${R_NEW:0:7} tool ${T_OLD:0:7}->${T_NEW:0:7})" >&2
+fi
+
 rm -rf "$TMP"
 [ "$CHANGED" -eq 1 ] && { echo true; exit 0; }
 echo false

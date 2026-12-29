@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# ci/rescue.sh —— 救援分区镜像（recovery = 内核 6.18.y + initrd，initrd 内嵌同 run 的 rkdev 工具）
-# 输入: board.env(RKDEV_RESCUE_*) + overlay/rescue/{dts,patches,defconfig,init?} + out-tool/rkdev
+# ci/rescue.sh —— 救援分区镜像（recovery = 内核 6.18.y + initrd，initrd 内嵌 rkdev 工具）
+# 输入: board.env(RKDEV_RESCUE_*) + overlay/rescue/{dts,patches,defconfig,init?}
+#       + out-tool/rkdev（workflow 步预置：同 run rkdev job 产物，schedule 跳过时从前次版本集兜底）
 # 产物: out/${RKDEV_RESCUE_OUTPUT} + out/initrd.cpio.gz + out/Image + out/*.dtb + out/manifest.txt
 # 策略: overlay 优先；缺失项探测兜底并记入 manifest notes（不阻塞全链）
 set -euo pipefail

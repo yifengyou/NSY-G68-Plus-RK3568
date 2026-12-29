@@ -1,7 +1,9 @@
-# rockchip-ophub-linux-6.12.yml —— 板仓组件构建（kernel）
-# 源码仓: https://github.com/yifengyou/rockchip-ophub-linux-6.12.y（纯镜像，零凭证 clone）
-# 板级文件: overlay/kernel/ophub-6.12/（dts/defconfig/patches）
-# 产物: 本仓 release 固定 tag `ophub-6.12`（覆盖式 rolling，集中板仓管理）
+# rockchip-ophub-linux-6.12.yml —— ophub-6.12 版本完整固件链（v1.9：uboot+rkdev+rescue+boot+rootfs 全内联，产物=该版本完整集）
+# boot 内核源码仓: https://github.com/yifengyou/rockchip-ophub-linux-6.12.y（纯镜像，零凭证 clone）
+# 板级源（全版本集共用）: uboot=yifengyou/rockchip-uboot-mainline rkdev=yifengyou/rkdev
+#                        救援内核基线=yifengyou/rockchip-ophub-linux-6.18.y（固定 6.18.y）
+# 板级文件: overlay/{kernel/ophub-6.12, uboot/uboot-mainline, rescue, brand, blobs}/
+# 产物: 版本完整集（rolling tag `ophub-6.12` 覆盖式 + 不可变归档 `{board}-ophub-6.12-bundle-v…`）
 name: ophub-6.12
 
 on:
@@ -10,10 +12,14 @@ on:
     branches: [master]
     paths:
       - "board.env"
+      - "partition.yaml"
       - "overlay/blobs/**"
       - "overlay/kernel/ophub-6.12/**"
+      - "overlay/uboot/**"
+      - "overlay/rescue/**"
+      - "overlay/brand/**"
   schedule:
-    - cron: "0 20 * * 6"        # 周六上游跟随（detect 未变自动跳过）
+    - cron: "0 20 * * 6"              # 周六上游跟随（各 job detect 未变跳过，set 兜底补齐）
 
 permissions:
   contents: write
@@ -23,10 +29,242 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
-    uses: ./.github/workflows/_component-build.yml
-    with:
-      type: kernel
-      repo: yifengyou/rockchip-ophub-linux-6.12.y
-      tag: ophub-6.12
-      timeout-minutes: 180
+  uboot:                              # U-Boot（主线树；板级源全版本共用）
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - id: up
+        name: detect（uboot）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHA=$(git ls-remote https://github.com/yifengyou/rockchip-uboot-mainline.git master | awk 'NR==1{print $1}')
+          OLD=""
+          if gh release view ophub-6.12 >/dev/null 2>&1; then
+            gh release download ophub-6.12 -p manifest.json -O /tmp/m.json >/dev/null 2>&1 || true
+            OLD=$(jq -r '.components.uboot.upstream_sha // empty' /tmp/m.json 2>/dev/null || true)
+          fi
+          if [ "${{ github.event_name }}" != "schedule" ] || [ -z "$OLD" ] || [ "$OLD" != "$SHA" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: build（uboot）
+        if: steps.up.outputs.skip != 'true'
+        run: |
+          . ./board.env
+          ./scripts/ci/uboot.sh uboot-mainline yifengyou/rockchip-uboot-mainline master
+          # ---- 按板定制区：SPI 固件拼装（idbloader+uboot 合并 spi 镜像，格式 ⏸）；
+          #      供应商树切换：repo/tag 换 rockchip-uboot/uboot-vendor + overlay/uboot/{tag}/ ----
+      - name: skip marker
+        if: steps.up.outputs.skip == 'true'
+        run: |
+          mkdir -p out && : > out/skip
+      - name: export
+        uses: actions/upload-artifact@v4
+        with:
+          name: out-uboot
+          path: out/
+
+  rkdev:                              # rkdev 刷机工具（Golang，品牌嵌入）
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+      - id: up
+        name: detect（rkdev）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHA=$(git ls-remote https://github.com/yifengyou/rkdev.git master | awk 'NR==1{print $1}')
+          OLD=""
+          if gh release view ophub-6.12 >/dev/null 2>&1; then
+            gh release download ophub-6.12 -p manifest.json -O /tmp/m.json >/dev/null 2>&1 || true
+            OLD=$(jq -r '.components.tool.upstream_sha // empty' /tmp/m.json 2>/dev/null || true)
+          fi
+          if [ "${{ github.event_name }}" != "schedule" ] || [ -z "$OLD" ] || [ "$OLD" != "$SHA" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: build（rkdev 品牌嵌入）
+        if: steps.up.outputs.skip != 'true'
+        run: |
+          . ./board.env
+          ./scripts/ci/tool.sh rkdev-tool yifengyou/rkdev master
+      - name: skip marker
+        if: steps.up.outputs.skip == 'true'
+        run: |
+          mkdir -p out && : > out/skip
+      - name: export
+        uses: actions/upload-artifact@v4
+        with:
+          name: out-rkdev
+          path: out/
+
+  boot:                               # 本版本内核（yifengyou/rockchip-ophub-linux-6.12.y）→ boot.img 等
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - id: up
+        name: detect（ophub-6.12 内核）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHA=$(git ls-remote https://github.com/yifengyou/rockchip-ophub-linux-6.12.y.git master | awk 'NR==1{print $1}')
+          OLD=""
+          if gh release view ophub-6.12 >/dev/null 2>&1; then
+            gh release download ophub-6.12 -p manifest.json -O /tmp/m.json >/dev/null 2>&1 || true
+            OLD=$(jq -r '.components.boot.upstream_sha // empty' /tmp/m.json 2>/dev/null || true)
+          fi
+          if [ "${{ github.event_name }}" != "schedule" ] || [ -z "$OLD" ] || [ "$OLD" != "$SHA" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: build（ophub-6.12）
+        if: steps.up.outputs.skip != 'true'
+        run: |
+          . ./board.env
+          ./scripts/ci/kernel.sh ophub-6.12 yifengyou/rockchip-ophub-linux-6.12.y master
+      - name: skip marker
+        if: steps.up.outputs.skip == 'true'
+        run: |
+          mkdir -p out && : > out/skip
+      - name: export
+        uses: actions/upload-artifact@v4
+        with:
+          name: out-boot
+          path: out/
+
+  rootfs:                             # rootfs 引用（linux: kdev URL+sha256；android: AOSP 预置引用）
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          . ./board.env
+          ./scripts/ci/rootfs.sh ophub-6.12
+      - name: export
+        uses: actions/upload-artifact@v4
+        with:
+          name: out-rootfs
+          path: out/
+
+  rescue:                             # 救援镜像（基线固定 6.18.y；initrd 内嵌 rkdev 工具）
+    needs: rkdev
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: out-rkdev
+          path: fresh-rkdev
+      - id: up
+        name: detect（救援内核 + rkdev 工具 双 sha）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          . ./board.env
+          K_SHA=$(git ls-remote https://github.com/yifengyou/rockchip-ophub-linux-6.18.y.git master | awk 'NR==1{print $1}')
+          T_SHA=$(git ls-remote https://github.com/yifengyou/rkdev.git master | awk 'NR==1{print $1}')
+          OLD_K=""; OLD_T=""
+          if gh release view ophub-6.12 >/dev/null 2>&1; then
+            gh release download ophub-6.12 -p manifest.json -O /tmp/m.json >/dev/null 2>&1 || true
+            OLD_K=$(jq -r '.components.rescue.upstream_sha // empty' /tmp/m.json 2>/dev/null || true)
+            OLD_T=$(jq -r '.components.rescue.tool_sha // empty' /tmp/m.json 2>/dev/null || true)
+          fi
+          if [ "${{ github.event_name }}" != "schedule" ] || [ -z "$OLD_K" ] || [ "$OLD_K" != "$K_SHA" ] || [ "$OLD_T" != "$T_SHA" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: build（rescue）
+        if: steps.up.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          . ./board.env
+          mkdir -p out-tool
+          if [ -f fresh-rkdev/rkdev ]; then
+            cp fresh-rkdev/rkdev out-tool/rkdev                            # 同 run rkdev job 产物
+          else
+            gh release download ophub-6.12 -p tool_rkdev -O out-tool/rkdev     # rkdev 跳过 → 前次版本集兜底
+          fi
+          chmod +x out-tool/rkdev
+          ./scripts/ci/rescue.sh
+          echo "tool_sha=$(git ls-remote https://github.com/yifengyou/rkdev.git master | awk 'NR==1{print $1}')" >> out/manifest.txt
+      - name: skip marker
+        if: steps.up.outputs.skip == 'true'
+        run: |
+          mkdir -p out && : > out/skip
+      - name: export
+        uses: actions/upload-artifact@v4
+        with:
+          name: out-rescue
+          path: out/
+
+  set:                                # 组装该版本完整固件集 → rolling tag + 不可变归档
+    needs: [uboot, rkdev, boot, rootfs, rescue]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: fresh                  # fresh/out-{uboot,rkdev,boot,rootfs,rescue}/
+      - id: changed
+        name: set changed?（schedule：版本集 manifest vs 当前上游）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          . ./board.env
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "changed=$(./scripts/bundle-changed.sh ophub-6.12)" >> "$GITHUB_OUTPUT"
+      - name: assemble set
+        if: steps.changed.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RKDEV_EVENT: ${{ github.event_name }}
+        run: |
+          . ./board.env
+          ./scripts/ci/set.sh ophub-6.12
+      - name: publish + archive
+        if: steps.changed.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          . ./board.env
+          # 资产名 = set 内路径下划线化（硬链接零拷贝）
+          mkdir -p .upload
+          (cd set && find . -type f | while IFS= read -r f; do
+             ln "$f" "../.upload/${f//\//_}" 2>/dev/null || cp "$f" "../.upload/${f//\//_}"
+           done)
+          (cd .upload && find . -type f -exec sha256sum {} \; > SHA256SUMS)
+          # ① rolling 版本 tag（覆盖式：先传新再清旧，永不先删后建）
+          gh release view ophub-6.12 >/dev/null 2>&1 || \
+            gh release create ophub-6.12 --target "$GITHUB_SHA" --title "ophub-6.12" --notes "version rolling release"
+          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/ophub-6.12" \
+            -f sha="$GITHUB_SHA" -F force=true >/dev/null 2>&1 || true
+          gh release upload ophub-6.12 .upload/* --clobber
+          for a in $(gh release view ophub-6.12 --json assets -q '.assets[].name'); do
+            [ -f ".upload/$a" ] || gh release delete-asset ophub-6.12 "$a" --yes
+          done
+          # ② 不可变归档系列（{board}-ophub-6.12-bundle-v…；schedule 快照按 RKDEV_ARCHIVE_KEEP 瘦身）
+          ATAG="${RKDEV_BUNDLE_PREFIX}-ophub-6.12-bundle-v$(date -u +%Y%m%d-%H%M)-$(echo "$GITHUB_SHA" | cut -c1-7)"
+          gh release create "$ATAG" --target "$GITHUB_SHA" \
+            --title "${RKDEV_BOARD} ophub-6.12 $(date -u +%F)" \
+            --notes "board-commit=${GITHUB_SHA} trigger=${{ github.event_name }}" \
+            .upload/*
+          ./scripts/trim-schedule-releases.sh ophub-6.12 "${RKDEV_ARCHIVE_KEEP:-4}"

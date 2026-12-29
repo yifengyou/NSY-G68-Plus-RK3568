@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ci/tool.sh —— rkdev 刷机工具（Golang, arm64 静态, 品牌编译嵌入）
-# 输入: args: tag repo ref（_component-build.yml 传入；缺省回落 board.env）+ overlay/brand/rkdev.yaml
+# 输入: args: tag repo ref（各版本 workflow rkdev job 内联调用；缺省回落 board.env）+ overlay/brand/rkdev.yaml
 # 产物: out/rkdev + out/manifest.txt（publish 步转 manifest.json）
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"

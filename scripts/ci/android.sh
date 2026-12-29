@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ci/android.sh —— Android 内核（被 _component-build.yml 调用；args: tag repo ref）
+# ci/android.sh —— Android 内核（被对应版本 workflow boot job 内联调用；args: tag repo ref）
 # 范围: 仅 boot.img + dtbo.img；AOSP 其余固定 img 缝合（需求 §3.5）
 # 输入: board.env + overlay/android/{tag}/
 # 产物: out/{boot.img, dtbo.img} + out/manifest.txt（publish 步转 manifest.json）

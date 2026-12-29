@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ci/kernel.sh —— Linux 内核（被 _component-build.yml 调用；args: tag repo ref）
+# ci/kernel.sh —— Linux 内核（被对应版本 workflow boot job 内联调用；args: tag repo ref）
 # 输入: board.env + overlay/kernel/{tag}/ + overlay/blobs/
 # 产物: out/{boot.img, modules.tar.xz, config} + out/manifest.txt（publish 步转 manifest.json）
 # 策略: overlay 优先，探测兜底，manifest notes 标注
