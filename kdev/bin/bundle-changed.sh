@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# bundle-changed.sh —— set job 的 schedule 判定（v1.9 按版本）：版本集 manifest vs 当前上游 sha
+# kdev/bin/bundle-changed.sh —— set job 的 schedule 判定（v1.9 按版本）：版本集 manifest vs 当前上游 sha
 # boot/uboot/tool/rescue 任一上游变化，或版本集缺失 -> true；全部一致 -> false
-# 用法: ./scripts/bundle-changed.sh <版本tag>   (GH_TOKEN 在环境；board.env 已 source 或脚本自读)
+# 用法: ./kdev/bin/bundle-changed.sh <版本tag>   (GH_TOKEN 在环境；board.env 自读)
 set -euo pipefail
-if [ -f board.env ]; then . ./board.env; fi
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+cd "$ROOT"
+if [ -f kdev/env/board.env ]; then . ./kdev/env/board.env; fi
 TAG="${1:?用法: bundle-changed.sh <版本tag>}"
 TMP=$(mktemp -d)
 

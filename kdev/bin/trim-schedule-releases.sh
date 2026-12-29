@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# trim-schedule-releases.sh —— 某版本的 schedule 快照保留最近 N 份，多余删除；手动归档不清理
+# kdev/bin/trim-schedule-releases.sh —— 某版本的 schedule 快照保留最近 N 份，多余删除；手动归档不清理
 # 判定依据：release notes 含 "trigger=schedule"；tag 前缀 {board}-{版本}-bundle-v
-# 用法: ./scripts/trim-schedule-releases.sh <版本tag> [KEEP]   (env: GITHUB_REPOSITORY, GH_TOKEN)
+# 用法: ./kdev/bin/trim-schedule-releases.sh <版本tag> [KEEP]   (env: GITHUB_REPOSITORY, GH_TOKEN)
 set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+cd "$ROOT"
 TAG="${1:?用法: trim-schedule-releases.sh <版本tag> [KEEP]}"
 KEEP="${2:-4}"
 REPO="${GITHUB_REPOSITORY:?need GITHUB_REPOSITORY}"
-if [ -f board.env ]; then . ./board.env; fi
+if [ -f kdev/env/board.env ]; then . ./kdev/env/board.env; fi
 PREFIX="${RKDEV_BUNDLE_PREFIX:-${RKDEV_BOARD:-}}-${TAG}-bundle-v"
 
 # 候选 releases（tag 前缀匹配），按创建时间倒序；body 压平单行防 TSV 断行

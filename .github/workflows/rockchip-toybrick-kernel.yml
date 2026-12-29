@@ -1,8 +1,8 @@
-# rockchip-toybrick-kernel.yml —— toybrick-kernel 版本完整固件链（v1.9：uboot+rkdev+rescue+boot+rootfs 全内联，产物=该版本完整集）
-# boot 内核源码仓: https://github.com/yifengyou/rockchip-toybrick-kernel（纯镜像，零凭证 clone）
+# rockchip-toybrick-kernel.yml —— toybrick-kernel 版本完整固件链（v1.10：uboot+rkdev+rescue+boot+rootfs 全内联，产物=该版本完整集；ref=板分支）
+# boot 内核源码仓: https://github.com/yifengyou/rockchip-toybrick-kernel（master=纯上游镜像；零凭证 clone 板分支）
 # 板级源（全版本集共用）: uboot=yifengyou/rockchip-uboot-mainline rkdev=yifengyou/rkdev
 #                        救援内核基线=yifengyou/rockchip-ophub-linux-6.18.y（固定 6.18.y）
-# 板级文件: overlay/{kernel/toybrick-kernel, uboot/uboot-mainline, rescue, brand, blobs}/
+# 板级文件: 各组件仓板分支 nsy-g68（dts/defconfig/blobs/品牌/rescue-init 直接 commit；master 零板级）
 # 产物: 版本完整集（rolling tag `toybrick-kernel` 覆盖式 + 不可变归档 `{board}-toybrick-kernel-bundle-v…`）
 name: toybrick-kernel
 
@@ -11,15 +11,9 @@ on:
   push:
     branches: [master]
     paths:
-      - "board.env"
-      - "partition.yaml"
-      - "overlay/blobs/**"
-      - "overlay/kernel/toybrick-kernel/**"
-      - "overlay/uboot/**"
-      - "overlay/rescue/**"
-      - "overlay/brand/**"
+      - "kdev/**"
   schedule:
-    - cron: "0 20 * * 6"              # 周六上游跟随（各 job detect 未变跳过，set 兜底补齐）
+    - cron: "0 20 * * 6"              # 周六跟随（master 快进/板分支变化 → detect 触发重建；未变 skip，set 兜底补齐）
 
 permissions:
   contents: write
@@ -39,7 +33,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          SHA=$(git ls-remote https://github.com/yifengyou/rockchip-uboot-mainline.git master | awk 'NR==1{print $1}')
+          SHA=$(git ls-remote https://github.com/yifengyou/rockchip-uboot-mainline.git nsy-g68 | awk 'NR==1{print $1}')
           OLD=""
           if gh release view toybrick-kernel >/dev/null 2>&1; then
             gh release download toybrick-kernel -p manifest.json -O /tmp/m.json >/dev/null 2>&1 || true
@@ -53,10 +47,10 @@ jobs:
       - name: build（uboot）
         if: steps.up.outputs.skip != 'true'
         run: |
-          . ./board.env
-          ./scripts/ci/uboot.sh uboot-mainline yifengyou/rockchip-uboot-mainline master
+          . ./kdev/env/board.env
+          ./kdev/ci/uboot.sh uboot-mainline yifengyou/rockchip-uboot-mainline nsy-g68
           # ---- 按板定制区：SPI 固件拼装（idbloader+uboot 合并 spi 镜像，格式 ⏸）；
-          #      供应商树切换：repo/tag 换 rockchip-uboot/uboot-vendor + overlay/uboot/{tag}/ ----
+          #      供应商树切换：repo/ref 换 rockchip-uboot/uboot-vendor + 其板分支 ----
       - name: skip marker
         if: steps.up.outputs.skip == 'true'
         run: |
@@ -80,7 +74,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          SHA=$(git ls-remote https://github.com/yifengyou/rkdev.git master | awk 'NR==1{print $1}')
+          SHA=$(git ls-remote https://github.com/yifengyou/rkdev.git nsy-g68 | awk 'NR==1{print $1}')
           OLD=""
           if gh release view toybrick-kernel >/dev/null 2>&1; then
             gh release download toybrick-kernel -p manifest.json -O /tmp/m.json >/dev/null 2>&1 || true
@@ -94,8 +88,8 @@ jobs:
       - name: build（rkdev 品牌嵌入）
         if: steps.up.outputs.skip != 'true'
         run: |
-          . ./board.env
-          ./scripts/ci/tool.sh rkdev-tool yifengyou/rkdev master
+          . ./kdev/env/board.env
+          ./kdev/ci/tool.sh rkdev-tool yifengyou/rkdev nsy-g68
       - name: skip marker
         if: steps.up.outputs.skip == 'true'
         run: |
@@ -116,7 +110,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          SHA=$(git ls-remote https://github.com/yifengyou/rockchip-toybrick-kernel.git master | awk 'NR==1{print $1}')
+          SHA=$(git ls-remote https://github.com/yifengyou/rockchip-toybrick-kernel.git nsy-g68 | awk 'NR==1{print $1}')
           OLD=""
           if gh release view toybrick-kernel >/dev/null 2>&1; then
             gh release download toybrick-kernel -p manifest.json -O /tmp/m.json >/dev/null 2>&1 || true
@@ -130,8 +124,8 @@ jobs:
       - name: build（toybrick-kernel）
         if: steps.up.outputs.skip != 'true'
         run: |
-          . ./board.env
-          ./scripts/ci/kernel.sh toybrick-kernel yifengyou/rockchip-toybrick-kernel master
+          . ./kdev/env/board.env
+          ./kdev/ci/kernel.sh toybrick-kernel yifengyou/rockchip-toybrick-kernel nsy-g68
       - name: skip marker
         if: steps.up.outputs.skip == 'true'
         run: |
@@ -151,8 +145,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          . ./board.env
-          ./scripts/ci/rootfs.sh toybrick-kernel
+          . ./kdev/env/board.env
+          ./kdev/ci/rootfs.sh toybrick-kernel
       - name: export
         uses: actions/upload-artifact@v4
         with:
@@ -174,9 +168,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          . ./board.env
-          K_SHA=$(git ls-remote https://github.com/yifengyou/rockchip-ophub-linux-6.18.y.git master | awk 'NR==1{print $1}')
-          T_SHA=$(git ls-remote https://github.com/yifengyou/rkdev.git master | awk 'NR==1{print $1}')
+          . ./kdev/env/board.env
+          K_SHA=$(git ls-remote https://github.com/yifengyou/rockchip-ophub-linux-6.18.y.git nsy-g68 | awk 'NR==1{print $1}')
+          T_SHA=$(git ls-remote https://github.com/yifengyou/rkdev.git nsy-g68 | awk 'NR==1{print $1}')
           OLD_K=""; OLD_T=""
           if gh release view toybrick-kernel >/dev/null 2>&1; then
             gh release download toybrick-kernel -p manifest.json -O /tmp/m.json >/dev/null 2>&1 || true
@@ -193,16 +187,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          . ./board.env
+          . ./kdev/env/board.env
           mkdir -p out-tool
           if [ -f fresh-rkdev/rkdev ]; then
             cp fresh-rkdev/rkdev out-tool/rkdev                            # 同 run rkdev job 产物
           else
-            gh release download toybrick-kernel -p tool_rkdev -O out-tool/rkdev     # rkdev 跳过 → 前次版本集兜底
+            gh release download toybrick-kernel -p set_tool_rkdev -O out-tool/rkdev     # rkdev 跳过 → 前次版本集兜底
           fi
           chmod +x out-tool/rkdev
-          ./scripts/ci/rescue.sh
-          echo "tool_sha=$(git ls-remote https://github.com/yifengyou/rkdev.git master | awk 'NR==1{print $1}')" >> out/manifest.txt
+          ./kdev/ci/rescue.sh
+          echo "tool_sha=$(git ls-remote https://github.com/yifengyou/rkdev.git nsy-g68 | awk 'NR==1{print $1}')" >> out/manifest.txt
       - name: skip marker
         if: steps.up.outputs.skip == 'true'
         run: |
@@ -227,25 +221,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          . ./board.env
+          . ./kdev/env/board.env
           if [ "${{ github.event_name }}" != "schedule" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          echo "changed=$(./scripts/bundle-changed.sh toybrick-kernel)" >> "$GITHUB_OUTPUT"
+          echo "changed=$(./kdev/bin/bundle-changed.sh toybrick-kernel)" >> "$GITHUB_OUTPUT"
       - name: assemble set
         if: steps.changed.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RKDEV_EVENT: ${{ github.event_name }}
         run: |
-          . ./board.env
-          ./scripts/ci/set.sh toybrick-kernel
+          . ./kdev/env/board.env
+          ./kdev/ci/set.sh toybrick-kernel
       - name: publish + archive
         if: steps.changed.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          . ./board.env
+          . ./kdev/env/board.env
           # 资产名 = set 内路径下划线化（硬链接零拷贝）
           mkdir -p .upload
           (cd set && find . -type f | while IFS= read -r f; do
@@ -267,4 +261,4 @@ jobs:
             --title "${RKDEV_BOARD} toybrick-kernel $(date -u +%F)" \
             --notes "board-commit=${GITHUB_SHA} trigger=${{ github.event_name }}" \
             .upload/*
-          ./scripts/trim-schedule-releases.sh toybrick-kernel "${RKDEV_ARCHIVE_KEEP:-4}"
+          ./kdev/bin/trim-schedule-releases.sh toybrick-kernel "${RKDEV_ARCHIVE_KEEP:-4}"

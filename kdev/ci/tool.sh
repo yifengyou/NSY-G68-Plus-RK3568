@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # ci/tool.sh —— rkdev 刷机工具（Golang, arm64 静态, 品牌编译嵌入）
-# 输入: args: tag repo ref（各版本 workflow rkdev job 内联调用；缺省回落 board.env）+ overlay/brand/rkdev.yaml
+# v1.10: ref=板分支——品牌配置 rkdev-brand.yaml 直接 commit 在 rkdev 仓板分支根
+# 输入: args: tag repo ref（各版本 workflow rkdev job 内联调用；缺省回落 board.env）
 # 产物: out/rkdev + out/manifest.txt（publish 步转 manifest.json）
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -15,8 +16,8 @@ SRC="$(mktemp -d)/rkdev"
 git clone --depth 1 -b "$REF" "https://github.com/${REPO}.git" "$SRC"
 SHA="$(git -C "$SRC" rev-parse HEAD)"
 
-# ---- 品牌配置（overlay/brand/rkdev.yaml；缺省回落 "rkdev"）----
-BRAND="$ROOT/overlay/brand/rkdev.yaml"
+# ---- 品牌配置（板分支根 rkdev-brand.yaml；缺省回落 "rkdev"）----
+BRAND="$SRC/rkdev-brand.yaml"
 TITLE="rkdev"
 TITLE_VAR="main.RKDEV_TITLE"
 if [ -f "$BRAND" ]; then

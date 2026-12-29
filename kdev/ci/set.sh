@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # ci/set.sh —— 版本完整固件集组装（v1.9：每内核 workflow = 完整链的发布步）
-# 输入: args: TAG（版本 tag）；fresh/（同 run 各 job artifact）；board.env + partition.yaml
+# 输入: args: TAG（版本 tag）；fresh/（同 run 各 job artifact）；kdev/env/board.env + kdev/conf/partition.yaml
 # 布局: set/{uboot,tool,rescue,boot}/(+rootfs|aosp 快照可选) + parameter.txt + flash.sh + manifest.json
 # 策略: fresh 优先；schedule 跳过的组件从前次版本集（本 tag rolling release）兜底补齐；缺失记 missing
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
-if [ -f board.env ]; then . ./board.env; fi
+if [ -f kdev/env/board.env ]; then . ./kdev/env/board.env; fi
 TAG="${1:?用法: set.sh <版本tag>}"
 FRESH="$ROOT/fresh"; SET="$ROOT/set"
 rm -rf "$SET"; mkdir -p "$SET"
@@ -139,11 +139,11 @@ print("manifest.json: components=%d rootfs=%d aosp=%d missing=%d" % (
     len(components), len(manifest["rootfs"]), len(manifest["aosp"]), len(missing)))
 PYEOF
 
-# ---- partition.yaml -> parameter.txt + flash.sh（引导链: uboot->boot->rootfs/android / ->rescue）----
+# ---- kdev/conf/partition.yaml -> parameter.txt + flash.sh（引导链: uboot->boot->rootfs/android / ->rescue）----
 python3 - "$SET" <<'PYEOF'
 import yaml, sys, os
 bnd = sys.argv[1]
-spec = yaml.safe_load(open("partition.yaml"))
+spec = yaml.safe_load(open("kdev/conf/partition.yaml"))
 def sectors(size):
     if not size:
         return 0
@@ -155,7 +155,7 @@ def sectors(size):
         if s.endswith(suf):
             return int(round(int(s[:-1]) * m / 512))
     return int(round(int(s) / 512))
-lines = ["# generated from partition.yaml  board=%s  version-set" % spec.get("board", ""),
+lines = ["# generated from kdev/conf/partition.yaml  board=%s  version-set" % spec.get("board", ""),
          "# bootflow: uboot -> (boot -> rootfs/android) / (recovery: rkdev rescue)",
          "CMDLINE: console=ttyFIQ0 earlycon root=PARTUUID=614e7807-01 rootwait"]
 off = 0x8000   # 起始扇区占位（Rockchip loader 区之后，待校准）

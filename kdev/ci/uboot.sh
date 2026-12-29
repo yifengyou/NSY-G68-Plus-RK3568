@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # ci/uboot.sh —— U-Boot（被各版本 workflow uboot job 内联调用；args: tag repo ref）
-# tag: uboot-mainline（默认主线树；供应商树如需再启用）= overlay/uboot/{tag}/
+# v1.10: ref=板分支——dts/patches/defconfig 直接 commit 在组件仓板分支树内，无注入步骤
+#        板分支约定: dts→arch/arm/dts/；defconfig→configs/rkdev_${RKDEV_BOARD}_uboot_defconfig
 # 产物: out/{idbloader.img, uboot.img} + out/manifest.txt（publish 步转 manifest.json）
-# 策略: overlay 优先，探测兜底（RK3568 惯用 defconfig/dts）
+# 策略: 板分支树内自带优先，探测兜底（RK3568 惯用 defconfig/dts）
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"; mkdir -p out; OUT="$ROOT/out"
 
-TAG="$1"; REPO="$2"; REF="${3:-master}"
+TAG="$1"; REPO="$2"; REF="${3:?用法: uboot.sh <tag> <repo> <ref=板分支>}"
 [ -n "$REPO" ] || { echo "uboot(${TAG}): 缺 repo 参数" >&2; exit 1; }
 
-OVL="$ROOT/overlay/uboot/${TAG}"
 SRC="$(mktemp -d)/u"
 git clone --depth 1 -b "$REF" "https://github.com/${REPO}.git" "$SRC"
 SHA="$(git -C "$SRC" rev-parse HEAD)"
@@ -21,31 +21,10 @@ sudo apt-get install -y -qq gcc-aarch64-linux-gnu ccache bison flex bc libssl-de
   python3-dev python3-pyelftools swig u-boot-tools >/dev/null 2>&1 || true
 export PATH="/usr/lib/ccache:$PATH"
 
-# ---- 注入板级 dts（U-Boot 惯例 arch/arm/dts/）----
-DTB_EXPECT=""
-if compgen -G "$OVL/dts/*.dts" >/dev/null; then
-  cp "$OVL"/dts/*.dts "$SRC/arch/arm/dts/"
-  cp "$OVL"/dts/*.dtsi "$SRC/arch/arm/dts/" 2>/dev/null || true
-  DTS_BASE="$(basename "$(ls "$OVL"/dts/*.dts | head -1)")"
-  DTB_EXPECT="${DTS_BASE%.dts}.dtb"
-else
-  # 兜底：树内 rk3568 惯用 dts（供应商树 evb；主线树 rk3568-*）
-  DTB_EXPECT="$(cd "$SRC" && ls arch/arm/dts/ 2>/dev/null | grep -E '^rk3568.*\.dts$' | head -1)"
-  if [ -n "$DTB_EXPECT" ]; then DTB_EXPECT="${DTB_EXPECT%.dts}.dtb"; fi
-  NOTES="${NOTES}no-overlay-dts;"
-fi
+# ---- dts：板分支树内自带（U-Boot 惯例 arch/arm/dts/；主线树 rk3568-* / 供应商树 evb 由分支决定）----
 
-# ---- patches ----
-if compgen -G "$OVL/patches/*.patch" >/dev/null; then
-  for p in "$OVL"/patches/*.patch; do
-    echo "apply $p"
-    (cd "$SRC" && git apply --whitespace=nowarn "$p" || patch -p1 < "$p")
-  done
-fi
-
-# ---- defconfig：overlay 优先，树内 rk3568 defconfig 探测兜底 ----
-if [ -f "$OVL/defconfig" ]; then
-  cp "$OVL/defconfig" "$SRC/configs/rkdev_${RKDEV_BOARD}_uboot_defconfig"
+# ---- defconfig：板分支 rkdev_{board}_uboot_defconfig 优先，树内 rk3568 探测兜底 ----
+if [ -f "$SRC/configs/rkdev_${RKDEV_BOARD}_uboot_defconfig" ]; then
   DEF="rkdev_${RKDEV_BOARD}_uboot_defconfig"
 else
   DEF="$(cd "$SRC" && ls configs/ 2>/dev/null | grep -E '^rk3568' | head -1)"
@@ -85,7 +64,7 @@ if [ -z "$UBT" ] && [ -f "$SRC/u-boot-dtb.bin" ]; then UBT="u-boot-dtb.bin"; fi
 
 [ -n "$IDB" ] || NOTES="${NOTES}idbloader-missing;"
 [ -n "$UBT" ] || NOTES="${NOTES}uboot-img-missing;"
-{ [ -n "$IDB" ] && [ -n "$UBT" ]; } || { echo "uboot(${TAG}): 无 idbloader/uboot 产物，请补 overlay/uboot/${TAG}/（dts/defconfig）" >&2; exit 1; }
+{ [ -n "$IDB" ] && [ -n "$UBT" ]; } || { echo "uboot(${TAG}): 无 idbloader/uboot 产物，请在板分支 ${REPO}@${REF} 补 dts/defconfig" >&2; exit 1; }
 
 [ -n "$IDB" ] && cp "$SRC/$IDB" "$OUT/idbloader.img"
 [ -n "$UBT" ] && cp "$SRC/$UBT" "$OUT/uboot.img"

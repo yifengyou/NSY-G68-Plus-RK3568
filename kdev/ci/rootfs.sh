@@ -6,7 +6,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"; mkdir -p out; OUT="$ROOT/out"
-if [ -f board.env ]; then . ./board.env; fi
+if [ -f kdev/env/board.env ]; then . ./kdev/env/board.env; fi
 TAG="${1:?用法: rootfs.sh <版本tag>}"
 TMP="$(mktemp -d)"
 
