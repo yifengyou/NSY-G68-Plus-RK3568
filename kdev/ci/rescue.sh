@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ci/rescue.sh —— 救援镜像（6.18.y 板分支；定制 dts/defconfig/rkdev-init 树内）
-# 输入: board.env + out-tool/rkdev（workflow 预置；schedule 跳过时前次版本集兜底）
+# 输入: board.env + out-tool/rkdev（workflow 预置；跟随跳过时前次版本集兜底）
 # 产物: out/${RKDEV_RESCUE_OUTPUT} + initrd.cpio.gz + Image + *.dtb
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -15,7 +15,8 @@ NOTES=""
 
 sudo apt-get update -qq >/dev/null
 sudo apt-get install -y -qq gcc-aarch64-linux-gnu ccache cpio p7zip-full p7zip-rar >/dev/null 2>&1 || true
-export PATH="/usr/lib/ccache:$PATH"
+export PATH="/usr/lib/ccache:$PATH" CCACHE_DIR=/mnt/ccache    # 缓存落数据盘防根盘爆
+ccache -M 2G >/dev/null 2>&1 || true                          # 限额（板仓 cache 配额 10GB 共享）
 
 DTB_EXPECT="rk3568-nsy-g68-plus-rkdev.dtb"
 

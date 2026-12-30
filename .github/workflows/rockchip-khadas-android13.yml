@@ -5,12 +5,14 @@ name: khadas-android13
 
 on:
   workflow_dispatch:
+  repository_dispatch:                # 跟随触发（tag 点号→划线）；sha 未变 skip，all=全链
+    types: [khadas-android13, all]
   push:
     branches: [master]
-    paths:
-      - "kdev/**"
-  schedule:
-    - cron: "0 20 * * 6"              # 周六跟随（板分支 sha 变 → 重建；未变 skip，set 兜底）
+    paths: ['.github/workflows/rockchip-khadas-android13.yml']   # 仅本 workflow 定义变更自重建
+
+env:
+  TZ: Asia/Shanghai          # 归档命名/日志时区
 
 permissions:
   contents: write
@@ -21,7 +23,7 @@ concurrency:
 
 jobs:
   uboot:                              # U-Boot（主线树；板级源全版本共用）
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -36,7 +38,7 @@ jobs:
             gh release download khadas-android13 -p set_manifest.json -O /tmp/m.json >/dev/null 2>&1 || true
             OLD=$(jq -r '.components.uboot.upstream_sha // empty' /tmp/m.json 2>/dev/null || true)
           fi
-          if [ "${{ github.event_name }}" != "schedule" ] || [ -z "$OLD" ] || [ "$OLD" != "$SHA" ]; then
+          if [ "${{ github.event_name }}" != "repository_dispatch" ] || [ -z "$OLD" ] || [ "$OLD" != "$SHA" ]; then
             echo "skip=false" >> "$GITHUB_OUTPUT"
           else
             echo "skip=true" >> "$GITHUB_OUTPUT"
@@ -57,7 +59,7 @@ jobs:
           path: out/
 
   rkdev:                              # rkdev 刷机工具（Golang，品牌嵌入）
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -75,7 +77,7 @@ jobs:
             gh release download khadas-android13 -p set_manifest.json -O /tmp/m.json >/dev/null 2>&1 || true
             OLD=$(jq -r '.components.tool.upstream_sha // empty' /tmp/m.json 2>/dev/null || true)
           fi
-          if [ "${{ github.event_name }}" != "schedule" ] || [ -z "$OLD" ] || [ "$OLD" != "$SHA" ]; then
+          if [ "${{ github.event_name }}" != "repository_dispatch" ] || [ -z "$OLD" ] || [ "$OLD" != "$SHA" ]; then
             echo "skip=false" >> "$GITHUB_OUTPUT"
           else
             echo "skip=true" >> "$GITHUB_OUTPUT"
@@ -95,10 +97,15 @@ jobs:
           path: out/
 
   boot:                               # 本版本内核（yifengyou/rockchip-khadas-android13）→ boot.img 等
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4            # ccache 分桶（版本各异）
+        with:
+          key: ccache-boot-khadas-android13-${{ github.sha }}
+          restore-keys: ccache-boot-khadas-android13-
+          path: /mnt/ccache
       - id: up
         name: detect（khadas-android13 内核）
         env:
@@ -110,7 +117,7 @@ jobs:
             gh release download khadas-android13 -p set_manifest.json -O /tmp/m.json >/dev/null 2>&1 || true
             OLD=$(jq -r '.components.boot.upstream_sha // empty' /tmp/m.json 2>/dev/null || true)
           fi
-          if [ "${{ github.event_name }}" != "schedule" ] || [ -z "$OLD" ] || [ "$OLD" != "$SHA" ]; then
+          if [ "${{ github.event_name }}" != "repository_dispatch" ] || [ -z "$OLD" ] || [ "$OLD" != "$SHA" ]; then
             echo "skip=false" >> "$GITHUB_OUTPUT"
           else
             echo "skip=true" >> "$GITHUB_OUTPUT"
@@ -130,7 +137,7 @@ jobs:
           path: out/
 
   rootfs:                             # rootfs 引用（linux: kdev URL+sha256；android: AOSP 预置引用）
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -147,10 +154,15 @@ jobs:
 
   rescue:                             # 救援镜像（基线固定 6.18.y；initrd 内嵌 rkdev 工具）
     needs: rkdev
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4            # ccache 共享桶（16 链同基线 6.18.y）
+        with:
+          key: ccache-rescue-${{ github.sha }}
+          restore-keys: ccache-rescue-
+          path: /mnt/ccache
       - uses: actions/download-artifact@v4
         with:
           name: out-rkdev
@@ -168,7 +180,7 @@ jobs:
             OLD_K=$(jq -r '.components.rescue.upstream_sha // empty' /tmp/m.json 2>/dev/null || true)
             OLD_T=$(jq -r '.components.rescue.tool_sha // empty' /tmp/m.json 2>/dev/null || true)
           fi
-          if [ "${{ github.event_name }}" != "schedule" ] || [ -z "$OLD_K" ] || [ "$OLD_K" != "$K_SHA" ] || [ "$OLD_T" != "$T_SHA" ]; then
+          if [ "${{ github.event_name }}" != "repository_dispatch" ] || [ -z "$OLD_K" ] || [ "$OLD_K" != "$K_SHA" ] || [ "$OLD_T" != "$T_SHA" ]; then
             echo "skip=false" >> "$GITHUB_OUTPUT"
           else
             echo "skip=true" >> "$GITHUB_OUTPUT"
@@ -199,7 +211,7 @@ jobs:
 
   set:                                # 组装该版本完整固件集 → rolling tag + 不可变归档
     needs: [uboot, rkdev, boot, rootfs, rescue]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -207,11 +219,11 @@ jobs:
         with:
           path: fresh                  # fresh/out-{uboot,rkdev,boot,rootfs,rescue}/
       - id: changed
-        name: set changed?（schedule：版本集 manifest vs 当前上游）
+        name: set changed?（跟随：版本集 manifest vs 当前板分支 sha）
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "${{ github.event_name }}" != "schedule" ]; then
+          if [ "${{ github.event_name }}" != "repository_dispatch" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           echo "changed=$(./kdev/bin/bundle-changed.sh khadas-android13)" >> "$GITHUB_OUTPUT"
@@ -236,17 +248,17 @@ jobs:
           (cd .upload && find . -type f -exec sha256sum {} \; > SHA256SUMS)
           # ① rolling 版本 tag（覆盖式，先传新再清旧）
           gh release view khadas-android13 >/dev/null 2>&1 || \
-            gh release create khadas-android13 --target "$GITHUB_SHA" --title "khadas-android13" --notes "version rolling release"
+            gh release create khadas-android13 --target "$GITHUB_SHA" --title "khadas-android13" --notes "khadas-android13 版本完整固件集（rolling 覆盖式；历史快照见 bundle-v 系列）；刷写指引：本仓 kdev/BUILD.md（parameter.txt / flash.sh 随集携带）；免责声明：镜像按原样提供，风险自负；与板卡厂商及 Rockchip 无关联，请及时更新补丁、修改默认密码"
           gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/khadas-android13" \
             -f sha="$GITHUB_SHA" -F force=true >/dev/null 2>&1 || true
           gh release upload khadas-android13 .upload/* --clobber
           for a in $(gh release view khadas-android13 --json assets -q '.assets[].name'); do
             [ -f ".upload/$a" ] || gh release delete-asset khadas-android13 "$a" --yes
           done
-          # ② 不可变归档 + schedule 快照瘦身（RKDEV_ARCHIVE_KEEP）
-          ATAG="${RKDEV_BUNDLE_PREFIX}-khadas-android13-bundle-v$(date -u +%Y%m%d-%H%M)-$(echo "$GITHUB_SHA" | cut -c1-7)"
+          # ② 不可变归档 + 跟随快照瘦身（RKDEV_ARCHIVE_KEEP）
+          ATAG="${RKDEV_BUNDLE_PREFIX}-khadas-android13-bundle-v$(date +%Y%m%d-%H%M)-$(echo "$GITHUB_SHA" | cut -c1-7)"
           gh release create "$ATAG" --target "$GITHUB_SHA" \
-            --title "${RKDEV_BOARD} khadas-android13 $(date -u +%F)" \
-            --notes "board-commit=${GITHUB_SHA} trigger=${{ github.event_name }}" \
+            --title "${RKDEV_BOARD} khadas-android13 $(date +%F)" \
+            --notes "board-commit=${GITHUB_SHA} trigger=${{ github.event_name }}；刷写指引：本仓 kdev/BUILD.md（parameter.txt / flash.sh 随集携带）；免责声明：镜像按原样提供，风险自负；与板卡厂商及 Rockchip 无关联" \
             .upload/*
-          ./kdev/bin/trim-schedule-releases.sh khadas-android13 "${RKDEV_ARCHIVE_KEEP:-4}"
+          ./kdev/bin/trim-auto-releases.sh khadas-android13 "${RKDEV_ARCHIVE_KEEP:-4}"

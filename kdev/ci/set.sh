@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ci/set.sh —— 版本完整集组装（args: TAG）
-# fresh 优先；schedule 跳过组件从前次版本集兜底；缺失记 manifest missing
+# fresh 优先；跟随跳过组件从前次版本集兜底；缺失记 manifest missing
 # 布局: set/{uboot,tool,rescue,boot}/(+rootfs|aosp 可选) + parameter.txt + flash.sh + manifest.json
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"

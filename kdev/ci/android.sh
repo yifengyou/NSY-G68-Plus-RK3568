@@ -15,7 +15,8 @@ NOTES=""
 
 sudo apt-get update -qq >/dev/null
 sudo apt-get install -y -qq gcc-aarch64-linux-gnu ccache >/dev/null 2>&1 || true
-export PATH="/usr/lib/ccache:$PATH"
+export PATH="/usr/lib/ccache:$PATH" CCACHE_DIR=/mnt/ccache    # 缓存落数据盘防根盘爆
+ccache -M 2G >/dev/null 2>&1 || true                          # 限额（板仓 cache 配额 10GB 共享）
 
 DTB_EXPECT="rk3568-nsy-g68-plus.dtb"
 

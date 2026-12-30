@@ -16,7 +16,8 @@ NOTES=""
 sudo apt-get update -qq >/dev/null
 sudo apt-get install -y -qq gcc-aarch64-linux-gnu ccache bison flex bc libssl-dev \
   python3-dev python3-pyelftools swig u-boot-tools >/dev/null 2>&1 || true
-export PATH="/usr/lib/ccache:$PATH"
+export PATH="/usr/lib/ccache:$PATH" CCACHE_DIR=/mnt/ccache    # 缓存落数据盘防根盘爆
+ccache -M 2G >/dev/null 2>&1 || true                          # 限额（板仓 cache 配额 10GB 共享）
 
 # defconfig: 板分支 rkdev_{board}_uboot_defconfig 优先，树内 rk3568 探测兜底
 if [ -f "$SRC/configs/rkdev_${RKDEV_BOARD}_uboot_defconfig" ]; then

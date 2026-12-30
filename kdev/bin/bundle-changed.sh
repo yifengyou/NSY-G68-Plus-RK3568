@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# kdev/bin/bundle-changed.sh —— schedule 判定：版本集 manifest vs 当前板分支 sha（任一变 → true）
+# kdev/bin/bundle-changed.sh —— 跟随判定（repository_dispatch）：版本集 manifest vs 当前板分支 sha（任一变 → true）
 # 用法: ./kdev/bin/bundle-changed.sh <版本tag>
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"

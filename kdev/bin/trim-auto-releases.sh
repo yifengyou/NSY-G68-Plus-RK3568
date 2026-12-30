@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# kdev/bin/trim-schedule-releases.sh —— 某版本 schedule 快照保留最近 N 份（notes 含 trigger=schedule 才计；手动归档不清理）
-# 用法: ./kdev/bin/trim-schedule-releases.sh <版本tag> [KEEP]
+# kdev/bin/trim-auto-releases.sh —— 某版本跟随快照保留最近 N 份（notes 含 trigger=repository_dispatch 才计；手动归档不清理）
+# 用法: ./kdev/bin/trim-auto-releases.sh <版本tag> [KEEP]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 if [ -f kdev/env/board.env ]; then set -a; . ./kdev/env/board.env; set +a; fi
-TAG="${1:?用法: trim-schedule-releases.sh <版本tag> [KEEP]}"
+TAG="${1:?用法: trim-auto-releases.sh <版本tag> [KEEP]}"
 KEEP="${2:-4}"
 REPO="${GITHUB_REPOSITORY:?need GITHUB_REPOSITORY}"
 PREFIX="${RKDEV_BUNDLE_PREFIX:-${RKDEV_BOARD:-}}-${TAG}-bundle-v"
@@ -15,11 +15,11 @@ gh api "repos/${REPO}/releases?per_page=100" --paginate \
   --jq ".[] | select(.tag_name | startswith(\"${PREFIX}\")) | [.created_at, .tag_name, ((.body // \"\") | gsub(\"[\\n\\r]\"; \" \"))] | @tsv" \
   | sort -r > /tmp/rels.tsv
 
-echo "releases of ${TAG}: $(wc -l < /tmp/rels.tsv) (keep schedule snapshots: ${KEEP})"
+echo "releases of ${TAG}: $(wc -l < /tmp/rels.tsv) (keep auto snapshots: ${KEEP})"
 n=0
 while IFS=$'\t' read -r created tag body; do
   [ -n "$tag" ] || continue
-  if echo "$body" | grep -q "trigger=schedule"; then
+  if echo "$body" | grep -q "trigger=repository_dispatch"; then
     n=$((n + 1))
     if [ "$n" -gt "$KEEP" ]; then
       echo "trim: $tag ($created)"
