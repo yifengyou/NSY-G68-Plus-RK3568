@@ -129,8 +129,7 @@ jobs:
         with:
           name: boot.img
           path: output/
-
-   build-image:
+  build-image:
     needs: [kernel-boot]
     runs-on: ubuntu-24.04
     strategy:
