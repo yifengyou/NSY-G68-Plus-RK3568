@@ -19,176 +19,394 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  uboot:
+  loader-spi-uboot:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: build（uboot）
         run: |
-          ./kdev/ci/uboot.sh uboot-mainline yifengyou/rockchip-uboot-mainline nsy-g68
+          set -a; . ./kdev/env/board.env; set +a
+          ./kdev/ci/uboot.sh uboot-mainline "${RKDEV_UBOOT_REPO}" "${RKDEV_UBOOT_REF}"
+          mkdir -p output && cp -a out/. output/
       - name: export
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: out-uboot
-          path: out/
+          name: uboot.img
+          path: output/
 
-  rkdev:
+  rescue-rkdev-app:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version: '1.23'
-      - name: build（rkdev 品牌嵌入）
+      - name: rkdev-golang
         run: |
-          ./kdev/ci/tool.sh rkdev-tool yifengyou/rkdev nsy-g68
-      - name: export
-        uses: actions/upload-artifact@v4
+          ./kdev/ci/tool.sh rkdev-tool
+          mkdir -p output && cp -a out/. output/
+      - name: export rkdev
+        uses: actions/upload-artifact@v7
         with:
-          name: out-rkdev
-          path: out/
+          name: rkdev-app
+          path: output/
 
-  boot:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
-        with:
-          key: ccache-boot-friendlyarm-kernel-${{ github.sha }}
-          restore-keys: ccache-boot-friendlyarm-kernel-
-          path: /mnt/ccache
-      - name: build（friendlyarm-kernel）
-        run: |
-          ./kdev/ci/kernel.sh friendlyarm-kernel yifengyou/rockchip-friendlyarm-kernel nsy-g68
-      - name: export
-        uses: actions/upload-artifact@v4
-        with:
-          name: out-boot
-          path: out/
-
-  rootfs:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - name: refs
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          ./kdev/ci/rootfs.sh friendlyarm-kernel
-      - name: export
-        uses: actions/upload-artifact@v4
-        with:
-          name: out-rootfs
-          path: out/
-
-  rescue:
-    needs: rkdev
+  rescue-kernel-initrd:
+    needs: [ rescue-rkdev-app ]
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
         with:
-          key: ccache-rescue-${{ github.sha }}
-          restore-keys: ccache-rescue-
-          path: /mnt/ccache
-      - uses: actions/download-artifact@v4
-        with:
-          name: out-rkdev
-          path: fresh-rkdev
+          name: rkdev-app
+          path: output/
       - name: build（rescue）
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p out-tool
-          cp fresh-rkdev/rkdev out-tool/rkdev
+          cp output/rkdev out-tool/rkdev
           chmod +x out-tool/rkdev
           ./kdev/ci/rescue.sh
-          echo "tool_sha=$(git ls-remote https://github.com/yifengyou/rkdev.git nsy-g68 | awk 'NR==1{print $1}')" >> out/manifest.txt
+          set -a; . ./kdev/env/board.env; set +a
+          echo "tool_sha=$(git ls-remote "https://github.com/${RKDEV_TOOL_REPO}.git" "${RKDEV_TOOL_REF}" | awk 'NR==1{print $1}')" >> out/manifest.txt
+          cp -a out/. output/
       - name: export
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: out-rescue
-          path: out/
+          name: rescue-kernel-initrd
+          path: output/
 
-  set:
-    needs: [uboot, rkdev, boot, rootfs, rescue]
+  spi-full-disk:
+    needs: [ loader-spi-uboot, rescue-rkdev-app, rescue-kernel-initrd ]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
         with:
-          path: fresh
-      - name: assemble set
-        env:
-          RKDEV_EVENT: ${{ github.event_name }}
+          name: uboot.img
+          path: fresh-uboot/
+      - uses: actions/download-artifact@v7
+        with:
+          name: rescue-kernel-initrd
+          path: fresh-rescue/
+      - name: build（spi-full）
         run: |
-          ./kdev/ci/set.sh friendlyarm-kernel
-      - name: package（三情况刷机包）
-        run: |
-          ./kdev/ci/package.sh friendlyarm-kernel
-      - name: publish
-        run: |
-          . ./kdev/env/board.env
-          mkdir -p .upload
-          (cd set && find . -type f | while IFS= read -r f; do
-             f="${f#./}"; ln "$f" "../.upload/set_${f//\//_}" 2>/dev/null || cp "$f" "../.upload/set_${f//\//_}"
-           done)
-          (cd .upload && find . -type f -exec sha256sum {} \; > SHA256SUMS)
-          (cd dist && find . -type f -exec sha256sum {} \; > SHA256SUMS)
-          git tag -f friendlyarm-kernel "$GITHUB_SHA"
-          git push -f origin friendlyarm-kernel
-          ATAG="${RKDEV_BUNDLE_PREFIX}-friendlyarm-kernel-bundle-v$(date +%Y%m%d-%H%M)-$(echo "$GITHUB_SHA" | cut -c1-7)"
-          git tag -f "$ATAG" "$GITHUB_SHA"
-          git push -f origin "$ATAG"
-          echo "ATAG=$ATAG" >> "$GITHUB_ENV"
-          echo "ATITLE=${RKDEV_BOARD} friendlyarm-kernel $(date +%F)" >> "$GITHUB_ENV"
-      - name: release（rolling）
-        uses: ncipollo/release-action@v1
+          ./kdev/ci/spi.sh
+      - name: Upload Image to Release
+        uses: ncipollo/release-action@main
         with:
           tag: friendlyarm-kernel
-          name: friendlyarm-kernel
-          makeLatest: true
+          artifacts: /builder/release/*
           allowUpdates: true
+          removeArtifacts: false
           replacesArtifacts: true
-          removeArtifacts: true
-          artifacts: |
-            .upload/*
-            dist/*
-          token: ${{ github.token }}
+          token: ${{ secrets.GITHUB_TOKEN }}
           body: |
-            friendlyarm-kernel 版本完整固件集（rolling 覆盖式；历史快照见 bundle-v 系列；三情况刷机包见 dist/）
             ## 固件刷写指引
-            - 本仓 kdev/BUILD.md（parameter.txt / flash.sh 随集携带）
+
+            * [固件刷写指引](https://github.com/yifengyou/)
+
             ## 免责声明
+
             - **按原样提供**：镜像不作任何保证，使用风险自负
-            - **无官方关联**：与板卡厂商及 Rockchip 无任何关联、无任何商业关联
-            - **安全提示**：请及时更新补丁、修改默认密码
-      - name: release（archive）
-        uses: ncipollo/release-action@v1
-        with:
-          tag: ${{ env.ATAG }}
-          name: ${{ env.ATITLE }}
-          makeLatest: false
-          allowUpdates: true
-          artifacts: .upload/*
-          token: ${{ github.token }}
-          body: |
-            board-commit=${{ github.sha }} trigger=${{ github.event_name }}
-            ## 固件刷写指引
-            - 本仓 kdev/BUILD.md（组件快照 + manifest refs；dist 成品包见 rolling tag）
-            ## 免责声明
-            - **按原样提供**：镜像不作任何保证，使用风险自负
-            - **无官方关联**：与板卡厂商及 Rockchip 无任何关联、无任何商业关联
-            - **安全提示**：请及时更新补丁、修改默认密码
-      - name: trim
-        env:
-          GH_TOKEN: ${{ github.token }}
+            - **无官方关联**：主板厂家和瑞星微无任何关联、无任何商业关联
+            - **安全提示**：请及时更新补丁、修改默认密码、配置防火墙
+
+  kernel-boot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+      - name: build（friendlyarm-kernel）
         run: |
-          . ./kdev/env/board.env
-          ./kdev/bin/trim-auto-releases.sh friendlyarm-kernel "${RKDEV_ARCHIVE_KEEP:-4}"
+          ./kdev/ci/kernel.sh friendlyarm-kernel yifengyou/rockchip-friendlyarm-kernel nsy-g68
+          mkdir -p output && cp -a out/. output/
+      - name: export
+        uses: actions/upload-artifact@v7
+        with:
+          name: boot.img
+          path: output/
+
+  build-image:
+    needs: [kernel-boot]
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - set_vendor: armbian
+            set_rootfs: armbian_bookworm_gnome_aarch64.rar
+          - set_vendor: armbian
+            set_rootfs: armbian_bookworm_mini_aarch64.rar
+          - set_vendor: armbian
+            set_rootfs: armbian_bookworm_xfce_aarch64.rar
+          - set_vendor: armbian
+            set_rootfs: armbian_bullseye_mini_aarch64.rar
+          - set_vendor: armbian
+            set_rootfs: armbian_forky_gnome_aarch64.rar
+          - set_vendor: armbian
+            set_rootfs: armbian_forky_mini_aarch64.rar
+          - set_vendor: armbian
+            set_rootfs: armbian_forky_xfce_aarch64.rar
+          - set_vendor: armbian
+            set_rootfs: armbian_jammy_gnome_aarch64.rar
+          - set_vendor: armbian
+            set_rootfs: armbian_jammy_mini_aarch64.rar
+          - set_vendor: armbian
+            set_rootfs: armbian_jammy_xfce_aarch64.rar
+          - set_vendor: armbian
+            set_rootfs: armbian_noble_gnome_aarch64.rar
+          - set_vendor: armbian
+            set_rootfs: armbian_noble_mini_aarch64.rar
+          - set_vendor: armbian
+            set_rootfs: armbian_noble_xfce_aarch64.rar
+          - set_vendor: armbian
+            set_rootfs: armbian_plucky_gnome_aarch64.rar
+          - set_vendor: armbian
+            set_rootfs: armbian_plucky_mini_aarch64.rar
+          - set_vendor: armbian
+            set_rootfs: armbian_plucky_xfce_aarch64.rar
+          - set_vendor: armbian
+            set_rootfs: armbian_trixie_gnome_aarch64.rar
+          - set_vendor: armbian
+            set_rootfs: armbian_trixie_mini_aarch64.rar
+          - set_vendor: armbian
+            set_rootfs: armbian_trixie_xfce_aarch64.rar
+          - set_vendor: istoreos
+            set_rootfs: istoreos_24.10.1_arm64.rar
+          - set_vendor: istoreos
+            set_rootfs: istoreos_24.10.2_arm64.rar
+          - set_vendor: istoreos
+            set_rootfs: istoreos_24.10.3_arm64.rar
+          - set_vendor: istoreos
+            set_rootfs: istoreos_24.10.4_arm64.rar
+          - set_vendor: istoreos
+            set_rootfs: istoreos_24.10.5_arm64.rar
+          - set_vendor: openwrt
+            set_rootfs: openwrt_24.10.1_aarch64.rar
+          - set_vendor: openwrt
+            set_rootfs: openwrt_24.10.2_aarch64.rar
+          - set_vendor: openwrt
+            set_rootfs: openwrt_24.10.3_aarch64.rar
+          - set_vendor: openwrt
+            set_rootfs: openwrt_24.10.4_aarch64.rar
+          - set_vendor: openwrt
+            set_rootfs: openwrt_24.10.5_aarch64.rar
+          - set_vendor: ubuntu
+            set_rootfs: ubuntu_bionic_18.04_arm64.rar
+          - set_vendor: ubuntu
+            set_rootfs: ubuntu_focal_20.04_arm64.rar
+          - set_vendor: ubuntu
+            set_rootfs: ubuntu_jammy_22.04_arm64.rar
+          - set_vendor: ubuntu
+            set_rootfs: ubuntu_noble_24.04_arm64.rar
+          - set_vendor: openeuler
+            set_rootfs: openEuler-20.03-LTS-SP1.aarch64.rar
+          - set_vendor: openeuler
+            set_rootfs: openEuler-20.03-LTS-SP2-aarch64.rar
+          - set_vendor: openeuler
+            set_rootfs: openEuler-20.03-LTS-SP3-aarch64.rar
+          - set_vendor: openeuler
+            set_rootfs: openEuler-20.03-LTS-SP4-aarch64.rar
+          - set_vendor: openeuler
+            set_rootfs: openEuler-20.03-LTS.aarch64.rar
+          - set_vendor: openeuler
+            set_rootfs: openEuler-20.09.aarch64.rar
+          - set_vendor: openeuler
+            set_rootfs: openEuler-21.03-aarch64.rar
+          - set_vendor: openeuler
+            set_rootfs: openEuler-21.09-aarch64.rar
+          - set_vendor: openeuler
+            set_rootfs: openEuler-22.03-LTS-64kb-aarch64.rar
+          - set_vendor: openeuler
+            set_rootfs: openEuler-22.03-LTS-aarch64.rar
+          - set_vendor: openeuler
+            set_rootfs: openEuler-22.03-LTS-SP1-aarch64.rar
+          - set_vendor: openeuler
+            set_rootfs: openEuler-22.03-LTS-SP2-aarch64.rar
+          - set_vendor: openeuler
+            set_rootfs: openEuler-22.03-LTS-SP3-aarch64.rar
+          - set_vendor: openeuler
+            set_rootfs: openEuler-22.03-LTS-SP4-aarch64.rar
+          - set_vendor: openeuler
+            set_rootfs: openEuler-22.09-aarch64.rar
+          - set_vendor: openeuler
+            set_rootfs: openEuler-23.03-aarch64.rar
+          - set_vendor: openeuler
+            set_rootfs: openEuler-23.09-aarch64.rar
+          - set_vendor: openeuler
+            set_rootfs: openEuler-24.03-LTS-aarch64.rar
+          - set_vendor: openeuler
+            set_rootfs: openEuler-24.03-LTS-SP1-aarch64.rar
+          - set_vendor: openeuler
+            set_rootfs: openEuler-24.03-LTS-SP2-aarch64.rar
+          - set_vendor: openeuler
+            set_rootfs: openEuler-24.03-LTS-SP3-aarch64.rar
+          - set_vendor: openeuler
+            set_rootfs: openEuler-24.09-aarch64.rar
+          - set_vendor: openeuler
+            set_rootfs: openEuler-25.03-aarch64.rar
+          - set_vendor: openeuler
+            set_rootfs: openEuler-25.09-aarch64.rar
+          - set_vendor: opencloudos
+            set_rootfs: OpenCloudOS-8.8-5.4.119-20.0009.29-20230817.1028-aarch64.rar
+          - set_vendor: opencloudos
+            set_rootfs: OpenCloudOS-EC2-9.2-20250226.0.aarch64.rar
+          - set_vendor: opencloudos
+            set_rootfs: OpenCloudOS-GenericCloud-8.10-20240729.0-20240730.1138-aarch64.rar
+          - set_vendor: opencloudos
+            set_rootfs: OpenCloudOS-GenericCloud-9.2-20240529.0.aarch64.rar
+          - set_vendor: opencloudos
+            set_rootfs: OpenCloudOS-GenericCloud-9.2-20240711.0.aarch64.rar
+          - set_vendor: opencloudos
+            set_rootfs: OpenCloudOS-GenericCloud-9.2-20240807.0.aarch64.rar
+          - set_vendor: opencloudos
+            set_rootfs: OpenCloudOS-GenericCloud-9.2-20240919.0.aarch64.rar
+          - set_vendor: opencloudos
+            set_rootfs: OpenCloudOS-GenericCloud-9.2-20241030.0.aarch64.rar
+          - set_vendor: opencloudos
+            set_rootfs: OpenCloudOS-GenericCloud-9.2-20241211.0.aarch64.rar
+          - set_vendor: opencloudos
+            set_rootfs: OpenCloudOS-GenericCloud-9.2-20250226.0.aarch64.rar
+          - set_vendor: opencloudos
+            set_rootfs: OpenCloudOS-GenericCloud-9.2-20250327.0.aarch64.rar
+          - set_vendor: opencloudos
+            set_rootfs: OpenCloudOS-GenericCloud-9.2-20250421.0.aarch64.rar
+          - set_vendor: opencloudos
+            set_rootfs: OpenCloudOS-GenericCloud-9.4-20250820.0.aarch64.rar
+          - set_vendor: opencloudos
+            set_rootfs: OpenCloudOS-GenericCloud-9.4-20251120.0.aarch64.rar
+          - set_vendor: opencloudos
+            set_rootfs: OpenCloudOS-GenericCloud-9.4-20251223.0.aarch64.rar
+          - set_vendor: opencloudos
+            set_rootfs: opencloudos-v8.6-minimal-aarch64-20230206.rar
+          - set_vendor: opencloudos
+            set_rootfs: opencloudos-v9.0-20230317-aarch64.rar
+          - set_vendor: openanolis
+            set_rootfs: AnolisOS-23.0-aarch64.rar
+          - set_vendor: openanolis
+            set_rootfs: AnolisOS-23.1-aarch64.rar
+          - set_vendor: openanolis
+            set_rootfs: AnolisOS-23.2-aarch64.rar
+          - set_vendor: openanolis
+            set_rootfs: AnolisOS-23.3-aarch64.rar
+          - set_vendor: openanolis
+            set_rootfs: AnolisOS-23.4-aarch64.rar
+          - set_vendor: openanolis
+            set_rootfs: AnolisOS-7.9-GA-aarch64-ANCK.rar
+          - set_vendor: openanolis
+            set_rootfs: AnolisOS-7.9-GA-aarch64-RHCK.rar
+          - set_vendor: openanolis
+            set_rootfs: AnolisOS-8.10-aarch64-ANCK.rar
+          - set_vendor: openanolis
+            set_rootfs: AnolisOS-8.10-aarch64-RHCK.rar
+          - set_vendor: openanolis
+            set_rootfs: AnolisOS-8.2-GA-aarch64-ANCK.rar
+          - set_vendor: openanolis
+            set_rootfs: AnolisOS-8.2-GA-aarch64-RHCK.rar
+          - set_vendor: openanolis
+            set_rootfs: AnolisOS-8.4-aarch64-ANCK.rar
+          - set_vendor: openanolis
+            set_rootfs: AnolisOS-8.4-aarch64-RHCK.rar
+          - set_vendor: openanolis
+            set_rootfs: AnolisOS-8.6-aarch64-ANCK.rar
+          - set_vendor: openanolis
+            set_rootfs: AnolisOS-8.6-aarch64-RHCK.rar
+          - set_vendor: openanolis
+            set_rootfs: AnolisOS-8.8-aarch64-ANCK.rar
+          - set_vendor: openanolis
+            set_rootfs: AnolisOS-8.8-aarch64-RHCK.rar
+          - set_vendor: openanolis
+            set_rootfs: AnolisOS-8.9-aarch64-ANCK.rar
+          - set_vendor: openanolis
+            set_rootfs: AnolisOS-8.9-aarch64-RHCK.rar
+          - set_vendor: kali
+            set_rootfs: kali-linux-2025.3-cloud-genericcloud-arm64.rar
+          - set_vendor: kali
+            set_rootfs: kali-linux-2025.4-cloud-genericcloud-arm64.rar
+          - set_vendor: fedora
+            set_rootfs: Fedora-Cloud-Base-33-1.2.aarch64.rar
+          - set_vendor: fedora
+            set_rootfs: Fedora-Cloud-Base-34-1.2.aarch64.rar
+          - set_vendor: fedora
+            set_rootfs: Fedora-Cloud-Base-35-1.2.aarch64.rar
+          - set_vendor: fedora
+            set_rootfs: Fedora-Cloud-Base-36-1.5.aarch64.rar
+          - set_vendor: fedora
+            set_rootfs: Fedora-Cloud-Base-37-1.7.aarch64.rar
+          - set_vendor: fedora
+            set_rootfs: Fedora-Cloud-Base-38-1.6.aarch64.rar
+          - set_vendor: fedora
+            set_rootfs: Fedora-Cloud-Base-39-1.5.aarch64.rar
+          - set_vendor: fedora
+            set_rootfs: Fedora-Cloud-Base-Generic-41-1.4.aarch64.rar
+          - set_vendor: fedora
+            set_rootfs: Fedora-Cloud-Base-Generic.aarch64-40-1.14.rar
+          - set_vendor: fedora
+            set_rootfs: Fedora-Cloud-Base-UEFI-UKI-41-1.4.aarch64.rar
+          - set_vendor: fedora
+            set_rootfs: Fedora-Cloud-Base-UEFI-UKI.aarch64-40-1.14.rar
+          - set_vendor: fedora
+            set_rootfs: Fedora-Server-Guest-Generic-42-1.1.aarch64.rar
+          - set_vendor: fedora
+            set_rootfs: Fedora-Server-Guest-Generic-43-1.6.aarch64.rar
+          - set_vendor: debian
+            set_rootfs: debian_bookworm_12_arm64.rar
+          - set_vendor: debian
+            set_rootfs: debian_bullseye_11_arm64.rar
+          - set_vendor: debian
+            set_rootfs: debian_trixie_13_arm64.rar
+          - set_vendor: rockylinux
+            set_rootfs: rockylinux_10_aarch64.rar
+          - set_vendor: rockylinux
+            set_rootfs: rockylinux_8_aarch64.rar
+          - set_vendor: rockylinux
+            set_rootfs: rockylinux_9_aarch64.rar
+          - set_vendor: fnos
+            set_rootfs: fnos_1.1.19_arm64.rar
+          - set_vendor: centos
+            set_rootfs: centos_10_aarch64.rar
+          - set_vendor: centos
+            set_rootfs: centos_8_aarch64.rar
+          - set_vendor: centos
+            set_rootfs: centos_9_aarch64.rar
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: boot.img
+          path: output/
+
+      - name: Run Image Build in Ubuntu 22.04 container
+        env:
+          SET_VENDOR: ${{ matrix.set_vendor }}
+          SET_ROOTFS: ${{ matrix.set_rootfs }}
+        run: |
+          ./kdev/ci/build-rootfs.sh
+      - name: Upload Image to Release
+        uses: ncipollo/release-action@main
+        with:
+          tag: friendlyarm-kernel
+          artifacts: /builder/release/*
+          allowUpdates: true
+          removeArtifacts: false
+          replacesArtifacts: true
+          token: ${{ secrets.GITHUB_TOKEN }}
+          body: |
+            ## 固件刷写指引
+
+            * [固件刷写指引](https://github.com/yifengyou/)
+
+            ## 免责声明
+
+            - **按原样提供**：镜像不作任何保证，使用风险自负
+            - **无官方关联**：主板厂家和瑞星微无任何关联、无任何商业关联
+            - **安全提示**：请及时更新补丁、修改默认密码、配置防火墙
