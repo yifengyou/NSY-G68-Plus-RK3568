@@ -1,18 +1,15 @@
-# khadas-android14 版本完整固件链（uboot/rkdev/boot/rootfs/rescue/set 六 job 内联，产物=该版本完整集）
-# 源: 各组件仓板分支 nsy-g68（板级文件树内，master 零板级）；配置脚本自读 kdev/env/board.env
-# 产物: rolling tag `khadas-android14`（覆盖式）+ 不可变归档 `{board}-khadas-android14-bundle-v…`
 name: khadas-android14
 
 on:
   workflow_dispatch:
-  repository_dispatch:                # 跟随触发（tag 点号→划线）；全量重建+归档，all=全链
+  repository_dispatch:
     types: [khadas-android14, all]
   push:
     branches: [master]
-    paths: ['.github/workflows/rockchip-khadas-android14.yml']   # 仅本 workflow 定义变更自重建
+    paths: ['.github/workflows/rockchip-khadas-android14.yml']
 
 env:
-  TZ: Asia/Shanghai          # 归档命名/日志时区
+  TZ: Asia/Shanghai
 
 permissions:
   contents: write
@@ -22,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  uboot:                              # U-Boot（主线树；板级源全版本共用）
+  uboot:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -30,14 +27,13 @@ jobs:
       - name: build（uboot）
         run: |
           ./kdev/ci/uboot.sh uboot-mainline yifengyou/rockchip-uboot-mainline nsy-g68
-          # 按板定制区: SPI 镜像拼装（⏸ 格式定案启用）/ 供应商树（repo/ref 换 rockchip-uboot + 其板分支）
       - name: export
         uses: actions/upload-artifact@v4
         with:
           name: out-uboot
           path: out/
 
-  rkdev:                              # rkdev 刷机工具（Golang，品牌嵌入）
+  rkdev:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -54,12 +50,12 @@ jobs:
           name: out-rkdev
           path: out/
 
-  boot:                               # 本版本内核（yifengyou/rockchip-khadas-android14）→ boot.img 等
+  boot:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4            # ccache 分桶（版本各异）
+      - uses: actions/cache@v4
         with:
           key: ccache-boot-khadas-android14-${{ github.sha }}
           restore-keys: ccache-boot-khadas-android14-
@@ -73,7 +69,7 @@ jobs:
           name: out-boot
           path: out/
 
-  rootfs:                             # rootfs 引用（linux: kdev URL+sha256；android: AOSP 预置引用）
+  rootfs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -89,13 +85,13 @@ jobs:
           name: out-rootfs
           path: out/
 
-  rescue:                             # 救援镜像（基线固定 6.18.y；initrd 内嵌 rkdev 工具）
+  rescue:
     needs: rkdev
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4            # ccache 共享桶（16 链同基线 6.18.y）
+      - uses: actions/cache@v4
         with:
           key: ccache-rescue-${{ github.sha }}
           restore-keys: ccache-rescue-
@@ -109,7 +105,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p out-tool
-          cp fresh-rkdev/rkdev out-tool/rkdev    # 同 run rkdev 产物（needs: rkdev）
+          cp fresh-rkdev/rkdev out-tool/rkdev
           chmod +x out-tool/rkdev
           ./kdev/ci/rescue.sh
           echo "tool_sha=$(git ls-remote https://github.com/yifengyou/rkdev.git nsy-g68 | awk 'NR==1{print $1}')" >> out/manifest.txt
@@ -119,44 +115,80 @@ jobs:
           name: out-rescue
           path: out/
 
-  set:                                # 组装该版本完整固件集 → rolling tag + 不可变归档
+  set:
     needs: [uboot, rkdev, boot, rootfs, rescue]
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          path: fresh                  # fresh/out-{uboot,rkdev,boot,rootfs,rescue}/
+          path: fresh
       - name: assemble set
         env:
           RKDEV_EVENT: ${{ github.event_name }}
         run: |
           ./kdev/ci/set.sh khadas-android14
-      - name: publish + archive
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: package（三情况刷机包）
+        run: |
+          ./kdev/ci/package.sh khadas-android14
+      - name: publish
         run: |
           . ./kdev/env/board.env
-          # 资产名 = set_ + set 内路径下划线化（硬链接零拷贝）
           mkdir -p .upload
           (cd set && find . -type f | while IFS= read -r f; do
              f="${f#./}"; ln "$f" "../.upload/set_${f//\//_}" 2>/dev/null || cp "$f" "../.upload/set_${f//\//_}"
            done)
           (cd .upload && find . -type f -exec sha256sum {} \; > SHA256SUMS)
-          # ① rolling 版本 tag（覆盖式，先传新再清旧）
-          gh release view khadas-android14 >/dev/null 2>&1 || \
-            gh release create khadas-android14 --target "$GITHUB_SHA" --title "khadas-android14" --notes "khadas-android14 版本完整固件集（rolling 覆盖式；历史快照见 bundle-v 系列）；刷写指引：本仓 kdev/BUILD.md（parameter.txt / flash.sh 随集携带）；免责声明：镜像按原样提供，风险自负；与板卡厂商及 Rockchip 无关联，请及时更新补丁、修改默认密码"
-          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/khadas-android14" \
-            -f sha="$GITHUB_SHA" -F force=true >/dev/null 2>&1 || true
-          gh release upload khadas-android14 .upload/* --clobber
-          for a in $(gh release view khadas-android14 --json assets -q '.assets[].name'); do
-            [ -f ".upload/$a" ] || gh release delete-asset khadas-android14 "$a" --yes
-          done
-          # ② 不可变归档 + 跟随快照瘦身（RKDEV_ARCHIVE_KEEP）
+          (cd dist && find . -type f -exec sha256sum {} \; > SHA256SUMS)
+          git tag -f khadas-android14 "$GITHUB_SHA"
+          git push -f origin khadas-android14
           ATAG="${RKDEV_BUNDLE_PREFIX}-khadas-android14-bundle-v$(date +%Y%m%d-%H%M)-$(echo "$GITHUB_SHA" | cut -c1-7)"
-          gh release create "$ATAG" --target "$GITHUB_SHA" \
-            --title "${RKDEV_BOARD} khadas-android14 $(date +%F)" \
-            --notes "board-commit=${GITHUB_SHA} trigger=${{ github.event_name }}；刷写指引：本仓 kdev/BUILD.md（parameter.txt / flash.sh 随集携带）；免责声明：镜像按原样提供，风险自负；与板卡厂商及 Rockchip 无关联" \
+          git tag -f "$ATAG" "$GITHUB_SHA"
+          git push -f origin "$ATAG"
+          echo "ATAG=$ATAG" >> "$GITHUB_ENV"
+          echo "ATITLE=${RKDEV_BOARD} khadas-android14 $(date +%F)" >> "$GITHUB_ENV"
+      - name: release（rolling）
+        uses: ncipollo/release-action@v1
+        with:
+          tag: khadas-android14
+          name: khadas-android14
+          makeLatest: true
+          allowUpdates: true
+          replacesArtifacts: true
+          removeArtifacts: true
+          artifacts: |
             .upload/*
+            dist/*
+          token: ${{ github.token }}
+          body: |
+            khadas-android14 版本完整固件集（rolling 覆盖式；历史快照见 bundle-v 系列；三情况刷机包见 dist/）
+            ## 固件刷写指引
+            - 本仓 kdev/BUILD.md（parameter.txt / flash.sh 随集携带）
+            ## 免责声明
+            - **按原样提供**：镜像不作任何保证，使用风险自负
+            - **无官方关联**：与板卡厂商及 Rockchip 无任何关联、无任何商业关联
+            - **安全提示**：请及时更新补丁、修改默认密码
+      - name: release（archive）
+        uses: ncipollo/release-action@v1
+        with:
+          tag: ${{ env.ATAG }}
+          name: ${{ env.ATITLE }}
+          makeLatest: false
+          allowUpdates: true
+          artifacts: .upload/*
+          token: ${{ github.token }}
+          body: |
+            board-commit=${{ github.sha }} trigger=${{ github.event_name }}
+            ## 固件刷写指引
+            - 本仓 kdev/BUILD.md（组件快照 + manifest refs；dist 成品包见 rolling tag）
+            ## 免责声明
+            - **按原样提供**：镜像不作任何保证，使用风险自负
+            - **无官方关联**：与板卡厂商及 Rockchip 无任何关联、无任何商业关联
+            - **安全提示**：请及时更新补丁、修改默认密码
+      - name: trim
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          . ./kdev/env/board.env
           ./kdev/bin/trim-auto-releases.sh khadas-android14 "${RKDEV_ARCHIVE_KEEP:-4}"

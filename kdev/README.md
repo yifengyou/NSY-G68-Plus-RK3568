@@ -27,8 +27,8 @@
 | 目录 | 内容 | 被谁调用 |
 |---|---|---|
 | `bin/` | 运维脚本：`trim-auto-releases.sh`（per-version 跟随归档瘦身） | workflow set job |
-| `ci/` | 组件构建脚本（一组件一脚本）：`uboot.sh` `tool.sh` `kernel.sh` `android.sh` `rescue.sh` `rootfs.sh` `set.sh` | workflow 各 build job |
-| `env/` | `board.env` 板级清单（**唯一事实源**：板ID/板分支名/引导介质 `RKDEV_BOOT_MEDIA`、版本清单 `RKDEV_VERSIONS`、板级源、rootfs/AOSP、归档策略） | 全部脚本与 workflow |
+| `ci/` | 组件构建脚本（一组件一脚本）：`uboot.sh` `tool.sh` `kernel.sh` `android.sh` `rescue.sh` `rootfs.sh` `set.sh` `package.sh`（三情况刷机包） | workflow 各 build job |
+| `env/` | `board.env` 板级清单（**唯一事实源**：板ID/板分支名/引导介质 `RKDEV_BOOT_MEDIA`、刷机包模式 `RKDEV_FLASH_MODE`、版本清单 `RKDEV_VERSIONS`、板级源、rootfs/AOSP、刷机工具资产、归档策略） | 全部脚本与 workflow |
 | `conf/` | `partition.yaml` 分区与引导（`ci/set.sh` 渲染 parameter.txt + flash.sh，随每版本集发布） | `ci/set.sh` |
 
 **约定**：
