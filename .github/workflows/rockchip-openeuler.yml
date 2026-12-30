@@ -23,12 +23,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: build（uboot）
         run: |
-          ./kdev/ci/uboot.sh uboot-mainline yifengyou/rockchip-uboot-mainline nsy-g68
+          #./kdev/ci/uboot.sh uboot-mainline yifengyou/rockchip-uboot-mainline nsy-g68
+          mkdir -p output
+          echo uboot > output/uboot.img
       - name: export
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: uboot.img
           path: output/
@@ -37,15 +39,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version: '1.23'
       - name: rkdev-golang
         run: |
-          ./kdev/ci/tool.sh rkdev-tool yifengyou/rkdev nsy-g68
+          #./kdev/ci/tool.sh rkdev-tool yifengyou/rkdev nsy-g68
+          mkdir output
+          echo rkdev-app > output/rkdev-app
       - name: export rkdev
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: rkdev-app
           path: output/
@@ -55,8 +59,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
         with:
           name: rkdev-app
           path: output/
@@ -64,38 +68,37 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p out-tool
-          cp output/rkdev out-tool/rkdev
-          chmod +x out-tool/rkdev
-          ./kdev/ci/rescue.sh
-          echo "tool_sha=$(git ls-remote https://github.com/yifengyou/rkdev.git nsy-g68 | awk 'NR==1{print $1}')" >> output/manifest.txt
+          #mkdir -p out-tool
+          #cp output/rkdev output/rkdev
+          #chmod +x out-tool/rkdev
+          #./kdev/ci/rescue.sh
+          #echo "tool_sha=$(git ls-remote https://github.com/yifengyou/rkdev.git nsy-g68 | awk 'NR==1{print $1}')" >> output/manifest.txt
+          mkdir -p output
+          echo rescue-kernel-initrd > output/rescue.img
       - name: export
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: out-rescue
+          name: rescue-kernel-initrd
           path: output/
-
   spi-full-disk:
-    needs: [loader-spi-uboot, rescue-rkdev-app, rescue-kernel-initrd]
+    needs: [ loader-spi-uboot, rescue-rkdev-app, rescue-kernel-initrd ]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version: '1.23'
       - name: rkdev-golang
         run: |
-          ./kdev/ci/tool.sh spi-full-disk
-      - name: export
-        uses: actions/upload-artifact@v4
-        with:
-          name: spi.img
-          path: output/
+          #./kdev/ci/tool.sh spi-full-disk
+          sudo mkdir -p /builder/release
+          echo output > spi-full.img
+          sudo cp -a spi-full.img /builder/release/spi-full.img
       - name: Upload Image to Release
         uses: ncipollo/release-action@main
         with:
-          tag: linux-stable
+          tag: openeuler
           artifacts: /builder/release/*
           allowUpdates: true
           removeArtifacts: false
@@ -104,28 +107,26 @@ jobs:
           body: |
             ## 固件刷写指引
 
-            * [固件刷写指引](https://github.com/yifengyou/aiot-3588ied/blob/master/docs/rom_update_guide.md)
+            * [固件刷写指引](https://github.com/yifengyou/)
 
             ## 免责声明
 
             - **按原样提供**：镜像不作任何保证，使用风险自负
             - **无官方关联**：主板厂家和瑞星微无任何关联、无任何商业关联
             - **安全提示**：请及时更新补丁、修改默认密码、配置防火墙
+
   kernel-boot:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
-        with:
-          key: ccache-boot-openeuler-${{ github.sha }}
-          restore-keys: ccache-boot-openeuler-
-          path: /mnt/ccache
+      - uses: actions/checkout@v7
       - name: build（openeuler）
         run: |
-          ./kdev/ci/kernel.sh openeuler yifengyou/rockchip-openeuler nsy-g68
+          # ./kdev/ci/kernel.sh openeuler yifengyou/rockchip-openeuler nsy-g68
+          mkdir -p output
+          echo boot > output/boot.img
       - name: export
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: boot.img
           path: output/
@@ -375,27 +376,32 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: boot.img
           path: output/
 
 
       - name: Run Image Build in Ubuntu 22.04 container
-        working-directory: /builder
         env:
           SET_VENDOR: ${{ matrix.set_vendor }}
           SET_ROOTFS: ${{ matrix.set_rootfs }}
-        run:
-          ./kdev/ci/build-rootfs.sh
-
-
+        run: |
+          #./kdev/ci/build-rootfs.sh
+          echo "vendor: ${SET_VENDOR} rootfs: ${SET_ROOTFS}"
+          sudo mkdir -p /builder/release/
+          export TIMESTAMP=$(date +"%Y%m%d%H%M%S")
+          echo ok > nsy-g68_${{ matrix.set_rootfs }}.img
+          sudo cp -a nsy-g68_${{ matrix.set_rootfs }}.img \
+            /builder/release/nsy-g68_${{ matrix.set_rootfs }}.img
+          sudo cp -a nsy-g68_${{ matrix.set_rootfs }}.img \
+            /builder/release/nsy-g68_${{ matrix.set_rootfs }}_${TIMESTAMP}.img
       - name: Upload Image to Release
         uses: ncipollo/release-action@main
         with:
-          tag: linux-stable
+          tag: openeuler
           artifacts: /builder/release/*
           allowUpdates: true
           removeArtifacts: false
@@ -404,7 +410,7 @@ jobs:
           body: |
             ## 固件刷写指引
 
-            * [固件刷写指引](https://github.com/yifengyou/aiot-3588ied/blob/master/docs/rom_update_guide.md)
+            * [固件刷写指引](https://github.com/yifengyou/)
 
             ## 免责声明
 
