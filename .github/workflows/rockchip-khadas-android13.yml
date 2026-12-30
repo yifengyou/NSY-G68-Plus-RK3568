@@ -5,7 +5,7 @@ name: khadas-android13
 
 on:
   workflow_dispatch:
-  repository_dispatch:                # 跟随触发（tag 点号→划线）；sha 未变 skip，all=全链
+  repository_dispatch:                # 跟随触发（tag 点号→划线）；全量重建+归档，all=全链
     types: [khadas-android13, all]
   push:
     branches: [master]
@@ -27,31 +27,10 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - id: up
-        name: detect（uboot）
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          SHA=$(git ls-remote https://github.com/yifengyou/rockchip-uboot-mainline.git nsy-g68 | awk 'NR==1{print $1}')
-          OLD=""
-          if gh release view khadas-android13 >/dev/null 2>&1; then
-            gh release download khadas-android13 -p set_manifest.json -O /tmp/m.json >/dev/null 2>&1 || true
-            OLD=$(jq -r '.components.uboot.upstream_sha // empty' /tmp/m.json 2>/dev/null || true)
-          fi
-          if [ "${{ github.event_name }}" != "repository_dispatch" ] || [ -z "$OLD" ] || [ "$OLD" != "$SHA" ]; then
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          fi
       - name: build（uboot）
-        if: steps.up.outputs.skip != 'true'
         run: |
           ./kdev/ci/uboot.sh uboot-mainline yifengyou/rockchip-uboot-mainline nsy-g68
           # 按板定制区: SPI 镜像拼装（⏸ 格式定案启用）/ 供应商树（repo/ref 换 rockchip-uboot + 其板分支）
-      - name: skip marker
-        if: steps.up.outputs.skip == 'true'
-        run: |
-          mkdir -p out && : > out/skip
       - name: export
         uses: actions/upload-artifact@v4
         with:
@@ -66,30 +45,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.23'
-      - id: up
-        name: detect（rkdev）
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          SHA=$(git ls-remote https://github.com/yifengyou/rkdev.git nsy-g68 | awk 'NR==1{print $1}')
-          OLD=""
-          if gh release view khadas-android13 >/dev/null 2>&1; then
-            gh release download khadas-android13 -p set_manifest.json -O /tmp/m.json >/dev/null 2>&1 || true
-            OLD=$(jq -r '.components.tool.upstream_sha // empty' /tmp/m.json 2>/dev/null || true)
-          fi
-          if [ "${{ github.event_name }}" != "repository_dispatch" ] || [ -z "$OLD" ] || [ "$OLD" != "$SHA" ]; then
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          fi
       - name: build（rkdev 品牌嵌入）
-        if: steps.up.outputs.skip != 'true'
         run: |
           ./kdev/ci/tool.sh rkdev-tool yifengyou/rkdev nsy-g68
-      - name: skip marker
-        if: steps.up.outputs.skip == 'true'
-        run: |
-          mkdir -p out && : > out/skip
       - name: export
         uses: actions/upload-artifact@v4
         with:
@@ -106,30 +64,9 @@ jobs:
           key: ccache-boot-khadas-android13-${{ github.sha }}
           restore-keys: ccache-boot-khadas-android13-
           path: /mnt/ccache
-      - id: up
-        name: detect（khadas-android13 内核）
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          SHA=$(git ls-remote https://github.com/yifengyou/rockchip-khadas-android13.git nsy-g68 | awk 'NR==1{print $1}')
-          OLD=""
-          if gh release view khadas-android13 >/dev/null 2>&1; then
-            gh release download khadas-android13 -p set_manifest.json -O /tmp/m.json >/dev/null 2>&1 || true
-            OLD=$(jq -r '.components.boot.upstream_sha // empty' /tmp/m.json 2>/dev/null || true)
-          fi
-          if [ "${{ github.event_name }}" != "repository_dispatch" ] || [ -z "$OLD" ] || [ "$OLD" != "$SHA" ]; then
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          fi
       - name: build（khadas-android13）
-        if: steps.up.outputs.skip != 'true'
         run: |
           ./kdev/ci/android.sh khadas-android13 yifengyou/rockchip-khadas-android13 nsy-g68
-      - name: skip marker
-        if: steps.up.outputs.skip == 'true'
-        run: |
-          mkdir -p out && : > out/skip
       - name: export
         uses: actions/upload-artifact@v4
         with:
@@ -167,42 +104,15 @@ jobs:
         with:
           name: out-rkdev
           path: fresh-rkdev
-      - id: up
-        name: detect（救援内核 + rkdev 工具 双 sha）
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          K_SHA=$(git ls-remote https://github.com/yifengyou/rockchip-ophub-linux-6.18.y.git nsy-g68 | awk 'NR==1{print $1}')
-          T_SHA=$(git ls-remote https://github.com/yifengyou/rkdev.git nsy-g68 | awk 'NR==1{print $1}')
-          OLD_K=""; OLD_T=""
-          if gh release view khadas-android13 >/dev/null 2>&1; then
-            gh release download khadas-android13 -p set_manifest.json -O /tmp/m.json >/dev/null 2>&1 || true
-            OLD_K=$(jq -r '.components.rescue.upstream_sha // empty' /tmp/m.json 2>/dev/null || true)
-            OLD_T=$(jq -r '.components.rescue.tool_sha // empty' /tmp/m.json 2>/dev/null || true)
-          fi
-          if [ "${{ github.event_name }}" != "repository_dispatch" ] || [ -z "$OLD_K" ] || [ "$OLD_K" != "$K_SHA" ] || [ "$OLD_T" != "$T_SHA" ]; then
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          fi
       - name: build（rescue）
-        if: steps.up.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p out-tool
-          if [ -f fresh-rkdev/rkdev ]; then
-            cp fresh-rkdev/rkdev out-tool/rkdev                            # 同 run rkdev job 产物
-          else
-            gh release download khadas-android13 -p set_tool_rkdev -O out-tool/rkdev     # rkdev 跳过 → 前次版本集兜底
-          fi
+          cp fresh-rkdev/rkdev out-tool/rkdev    # 同 run rkdev 产物（needs: rkdev）
           chmod +x out-tool/rkdev
           ./kdev/ci/rescue.sh
           echo "tool_sha=$(git ls-remote https://github.com/yifengyou/rkdev.git nsy-g68 | awk 'NR==1{print $1}')" >> out/manifest.txt
-      - name: skip marker
-        if: steps.up.outputs.skip == 'true'
-        run: |
-          mkdir -p out && : > out/skip
       - name: export
         uses: actions/upload-artifact@v4
         with:
@@ -218,24 +128,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: fresh                  # fresh/out-{uboot,rkdev,boot,rootfs,rescue}/
-      - id: changed
-        name: set changed?（跟随：版本集 manifest vs 当前板分支 sha）
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ "${{ github.event_name }}" != "repository_dispatch" ]; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          echo "changed=$(./kdev/bin/bundle-changed.sh khadas-android13)" >> "$GITHUB_OUTPUT"
       - name: assemble set
-        if: steps.changed.outputs.changed == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
           RKDEV_EVENT: ${{ github.event_name }}
         run: |
           ./kdev/ci/set.sh khadas-android13
       - name: publish + archive
-        if: steps.changed.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

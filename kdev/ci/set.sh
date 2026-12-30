@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ci/set.sh —— 版本完整集组装（args: TAG）
-# fresh 优先；跟随跳过组件从前次版本集兜底；缺失记 manifest missing
+# 四组件 fresh 落位（同 run artifact）；缺失记 manifest missing
 # 布局: set/{uboot,tool,rescue,boot}/(+rootfs|aosp 可选) + parameter.txt + flash.sh + manifest.json
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -19,37 +19,18 @@ python3 -c 'import yaml' 2>/dev/null \
 # job -> set 子目录（rkdev 产物落 tool/）
 dir_of() { case "$1" in uboot) echo uboot ;; rkdev) echo tool ;; rescue) echo rescue ;; boot) echo boot ;; *) echo "$1" ;; esac; }
 
-# 前次版本集（carry-forward 源）
-PREV="$TMP/prev.json"
-if gh release view "$TAG" >/dev/null 2>&1; then
-  gh release download "$TAG" -p set_manifest.json -O "$PREV" >/dev/null 2>&1 || rm -f "$PREV"
-fi
-
-# 四组件: fresh 优先，前次兜底
+# 四组件: fresh 落位（同 run artifact；needs 链保证必有）
 for p in uboot rkdev boot rescue; do
   d="$(dir_of "$p")"
   src="$FRESH/out-$p"
   if [ -f "$src/manifest.txt" ]; then
     mkdir -p "$SET/$d"
     cp -a "$src"/. "$SET/$d/"
-    rm -f "$SET/$d/manifest.txt" "$SET/$d/build.log" "$SET/$d/skip"
+    rm -f "$SET/$d/manifest.txt" "$SET/$d/build.log"
     cp "$src/manifest.txt" "$TMP/$p.kv"
     echo "set/$d: fresh"
-  elif [ -f "$PREV" ]; then
-    mkdir -p "$SET/$d" "$TMP/carry"
-    gh release download "$TAG" -p "set_${d}_*" -D "$TMP/carry" >/dev/null 2>&1 || true
-    for a in "$TMP/carry/set_${d}"_*; do
-      [ -f "$a" ] || continue
-      mv "$a" "$SET/$d/${a##*set_${d}_}"
-    done
-    if [ -n "$(ls -A "$SET/$d" 2>/dev/null)" ]; then
-      echo "set/$d: carry-forward"
-    else
-      echo "WARN set/$d: 前次版本集无该组件资产" >&2
-      echo "MISSING:$p" >> "$TMP/missing.parts"
-    fi
   else
-    echo "WARN set/$d: 无 fresh 产物且无前次版本集" >&2
+    echo "WARN set/$d: fresh 产物缺 manifest.txt（构建脚本 bug）" >&2
     echo "MISSING:$p" >> "$TMP/missing.parts"
   fi
 done
@@ -68,7 +49,7 @@ else
   echo "MISSING:rootfs-refs" >> "$TMP/missing.parts"
 fi
 
-# manifest.json 合并（fresh 元数据 + 前次兜底 + 引用 refs + 实体 sha256）
+# manifest.json 合并（fresh 元数据 + 引用 refs + 实体 sha256）
 python3 - "$SET" "$TMP" "$TAG" <<'PYEOF'
 import json, os, sys, hashlib
 set_dir, tmp, tag = sys.argv[1:4]
@@ -80,12 +61,6 @@ def kv(path):
         if "=" in line:
             k, v = line.split("=", 1); d[k] = v
     return d
-prev = {}
-if os.path.exists(os.path.join(tmp, "prev.json")):
-    try:
-        prev = json.load(open(os.path.join(tmp, "prev.json"))).get("components", {})
-    except Exception:
-        prev = {}
 missing = []
 for l in open(os.path.join(tmp, "missing.parts")):
     l = l.strip()
@@ -108,10 +83,6 @@ for p in ["uboot", "rkdev", "boot", "rescue"]:
                      "upstream_sha": m.get("upstream_sha", ""), "notes": m.get("notes", ""), "fresh": True})
         if m.get("tool_sha"):
             comp["tool_sha"] = m["tool_sha"]
-    elif name in prev:
-        for k, v in prev[name].items():
-            if k != "outputs":
-                comp[k] = v
     components[name] = comp
 refs = {"refs": [], "missing": []}
 rp = os.path.join(tmp, "rootfs-refs.json")
