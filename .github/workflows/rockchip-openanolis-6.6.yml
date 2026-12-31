@@ -1,12 +1,12 @@
-name: openeuler
+name: openanolis-6.6
 
 on:
   workflow_dispatch:
   repository_dispatch:
-    types: [openeuler, all]
+    types: [openanolis-6-6, all]
   push:
     branches: [master]
-    paths: ['.github/workflows/rockchip-openeuler.yml']
+    paths: ['.github/workflows/rockchip-openanolis-6.6.yml']
 
 env:
   TZ: Asia/Shanghai
@@ -15,7 +15,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: openeuler
+  group: openanolis-6.6
   cancel-in-progress: false
 
 jobs:
@@ -100,7 +100,7 @@ jobs:
       - name: Upload Image to Release
         uses: ncipollo/release-action@main
         with:
-          tag: openeuler
+          tag: openanolis-6.6
           artifacts: /builder/release/*
           allowUpdates: true
           removeArtifacts: false
@@ -122,9 +122,9 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
-      - name: build（openeuler）
+      - name: build（openanolis-6.6）
         run: |
-          ./kdev/ci/kernel.sh openeuler yifengyou/rockchip-openeuler nsy-g68
+          ./kdev/ci/kernel.sh openanolis-6.6 yifengyou/rockchip-openanolis nsy-g68
           mkdir -p output && cp -a out/. output/
       - name: export
         uses: actions/upload-artifact@v7
@@ -394,7 +394,7 @@ jobs:
       - name: Upload Image to Release
         uses: ncipollo/release-action@main
         with:
-          tag: openeuler
+          tag: openanolis-6.6
           artifacts: /builder/release/*
           allowUpdates: true
           removeArtifacts: false

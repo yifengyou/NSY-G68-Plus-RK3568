@@ -3,7 +3,7 @@
 > 架构：板仓集中构建；**每内核 workflow = 引导链 + 本版本内核 + 全发行版系统镜像直产直发**（v1.17 新拓扑）
 > 板级模式（v1.10）：板级文件 commit 在**各组件仓板分支**（`nsy-g68`，裸板ID），master=纯上游零板级；本仓无 overlay
 > 引导链（nsy-g68 SPI 引导，`RKDEV_BOOT_MEDIA=spi`）：`spi_uboot -> (boot -> rootfs/android)`，`spi_uboot -> rkdev rescue`（loader 驻 SPI）
-> 设计依据：主仓 `总体设计架构.md` v1.17 / `需求.md` v1.17
+> 设计依据：主仓 `总体设计架构.md` v1.18 / `需求.md` v1.18
 
 ## 一、文件地图
 
@@ -20,8 +20,8 @@ kdev/                          构建体系统一归位（env/ci + 本手册；�
   env/board.env                  板级清单（唯一事实源）：板ID/引导介质、版本清单、板级源、rootfs/SPI偏移/发布落位
 .github/workflows/             16 个版本 workflow（每版本一条完整链，六 job，无 reusable）
   rockchip-ophub-linux-6.18.yml  ★默认版本（RKDEV_DEFAULT_VERSION；救援基线同仓 6.18.y 板分支）
-  rockchip-linux-stable.yml    ┐
-  ...（其余 11 linux 内核）      ├ 每个 = 引导链 + 本版本内核 + 全发行版系统镜像
+  rockchip-linux-stable-6.6.yml  ┐
+  ...（其余 11 linux 内核）      ├ 每个 = 引导链 + 本版本内核 + 全发行版系统镜像（v1.18：命名含内核版本）
   rockchip-khadas-android14.yml ┘（3 Android：boot=boot.img+dtbo.img，无 modules 注入）
 组件仓板分支（不驻本仓）        18 个：16 内核仓 + rockchip-uboot-mainline + rkdev（分支名=nsy-g68）
                                板级 dts/defconfig/blobs/品牌/rescue-init 全在分支内（约定见 README.md）
@@ -29,7 +29,7 @@ kdev/                          构建体系统一归位（env/ci + 本手册；�
 ```
 
 **产物两级（全部集中本仓 Release；发布 = ncipollo/release-action，workflow 雱 gh 调用）**：
-- 版本 rolling tag（16 个，覆盖式）：`ophub-6.18`、`linux-stable`…`khadas-android14` —— 直接携带成品固件：
+- 版本 rolling tag（16 个，覆盖式）：`ophub-6.18`、`linux-stable-6.6`…`khadas-android14` —— 直接携带成品固件：
   - `spi-full.img`（SPI loader 整片：idbloader + uboot + rescue 合一，`ci/spi.sh` 偏移表拼装）—— spi-full-disk job 直发
   - `nsy-g68_<发行版>.img`（rolling 覆盖）+ `nsy-g68_<发行版>_<时间戳>.img`（快照累积）—— build-image matrix 逐发行版直发
 - **无 bundle 归档、无 trim 瘦身**（v1.17：per-job 直发替代 set 组装链；时间戳快照即累积归档）

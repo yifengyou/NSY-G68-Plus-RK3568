@@ -1,12 +1,12 @@
-name: opencloudos
+name: openeuler-6.6
 
 on:
   workflow_dispatch:
   repository_dispatch:
-    types: [opencloudos, all]
+    types: [openeuler-6-6, all]
   push:
     branches: [master]
-    paths: ['.github/workflows/rockchip-opencloudos.yml']
+    paths: ['.github/workflows/rockchip-openeuler-6.6.yml']
 
 env:
   TZ: Asia/Shanghai
@@ -15,7 +15,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: opencloudos
+  group: openeuler-6.6
   cancel-in-progress: false
 
 jobs:
@@ -100,7 +100,7 @@ jobs:
       - name: Upload Image to Release
         uses: ncipollo/release-action@main
         with:
-          tag: opencloudos
+          tag: openeuler-6.6
           artifacts: /builder/release/*
           allowUpdates: true
           removeArtifacts: false
@@ -122,9 +122,9 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
-      - name: build（opencloudos）
+      - name: build（openeuler-6.6）
         run: |
-          ./kdev/ci/kernel.sh opencloudos yifengyou/rockchip-opencloudos nsy-g68
+          ./kdev/ci/kernel.sh openeuler-6.6 yifengyou/rockchip-openeuler nsy-g68
           mkdir -p output && cp -a out/. output/
       - name: export
         uses: actions/upload-artifact@v7
@@ -394,7 +394,7 @@ jobs:
       - name: Upload Image to Release
         uses: ncipollo/release-action@main
         with:
-          tag: opencloudos
+          tag: openeuler-6.6
           artifacts: /builder/release/*
           allowUpdates: true
           removeArtifacts: false

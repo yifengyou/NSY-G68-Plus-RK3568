@@ -1,12 +1,12 @@
-name: toybrick-kernel
+name: kernel-6.6
 
 on:
   workflow_dispatch:
   repository_dispatch:
-    types: [toybrick-kernel, all]
+    types: [kernel-6-6, all]
   push:
     branches: [master]
-    paths: ['.github/workflows/rockchip-toybrick-kernel.yml']
+    paths: ['.github/workflows/rockchip-kernel-6.6.yml']
 
 env:
   TZ: Asia/Shanghai
@@ -15,7 +15,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: toybrick-kernel
+  group: kernel-6.6
   cancel-in-progress: false
 
 jobs:
@@ -100,7 +100,7 @@ jobs:
       - name: Upload Image to Release
         uses: ncipollo/release-action@main
         with:
-          tag: toybrick-kernel
+          tag: kernel-6.6
           artifacts: /builder/release/*
           allowUpdates: true
           removeArtifacts: false
@@ -122,9 +122,9 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
-      - name: build（toybrick-kernel）
+      - name: build（kernel-6.6）
         run: |
-          ./kdev/ci/kernel.sh toybrick-kernel yifengyou/rockchip-toybrick-kernel nsy-g68
+          ./kdev/ci/kernel.sh kernel-6.6 yifengyou/rockchip-kernel nsy-g68
           mkdir -p output && cp -a out/. output/
       - name: export
         uses: actions/upload-artifact@v7
@@ -394,7 +394,7 @@ jobs:
       - name: Upload Image to Release
         uses: ncipollo/release-action@main
         with:
-          tag: toybrick-kernel
+          tag: kernel-6.6
           artifacts: /builder/release/*
           allowUpdates: true
           removeArtifacts: false

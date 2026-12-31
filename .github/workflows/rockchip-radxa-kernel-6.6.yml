@@ -1,12 +1,12 @@
-name: linux-stable
+name: radxa-kernel-6.6
 
 on:
   workflow_dispatch:
   repository_dispatch:
-    types: [linux-stable, all]
+    types: [radxa-kernel-6-6, all]
   push:
     branches: [master]
-    paths: ['.github/workflows/rockchip-linux-stable.yml']
+    paths: ['.github/workflows/rockchip-radxa-kernel-6.6.yml']
 
 env:
   TZ: Asia/Shanghai
@@ -15,7 +15,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: linux-stable
+  group: radxa-kernel-6.6
   cancel-in-progress: false
 
 jobs:
@@ -100,7 +100,7 @@ jobs:
       - name: Upload Image to Release
         uses: ncipollo/release-action@main
         with:
-          tag: linux-stable
+          tag: radxa-kernel-6.6
           artifacts: /builder/release/*
           allowUpdates: true
           removeArtifacts: false
@@ -122,9 +122,9 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
-      - name: build（linux-stable）
+      - name: build（radxa-kernel-6.6）
         run: |
-          ./kdev/ci/kernel.sh linux-stable yifengyou/rockchip-linux-stable nsy-g68
+          ./kdev/ci/kernel.sh radxa-kernel-6.6 yifengyou/rockchip-radxa-kernel nsy-g68
           mkdir -p output && cp -a out/. output/
       - name: export
         uses: actions/upload-artifact@v7
@@ -394,7 +394,7 @@ jobs:
       - name: Upload Image to Release
         uses: ncipollo/release-action@main
         with:
-          tag: linux-stable
+          tag: radxa-kernel-6.6
           artifacts: /builder/release/*
           allowUpdates: true
           removeArtifacts: false
