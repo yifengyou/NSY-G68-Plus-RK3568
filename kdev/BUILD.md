@@ -3,7 +3,7 @@
 > 架构：板仓集中构建；**每内核 workflow = 引导链 + 本版本内核 + 全发行版系统镜像直产直发**（v1.17 新拓扑）
 > 板级模式（v1.10）：板级文件 commit 在**各组件仓板分支**（`nsy-g68`，裸板ID），master=纯上游零板级；本仓无 overlay
 > 引导链（nsy-g68 SPI 引导，`RKDEV_BOOT_MEDIA=spi`）：`spi_uboot -> (boot -> rootfs/android)`，`spi_uboot -> rkdev rescue`（loader 驻 SPI）
-> 设计依据：主仓 `总体设计架构.md` v1.19 / `需求.md` v1.19
+> 设计依据：主仓 `总体设计架构.md` v1.20 / `需求.md` v1.20
 
 ## 一、文件地图
 
@@ -18,18 +18,18 @@ kdev/                          构建体系统一归位（env/ci + 本手册；�
     android.sh                    Android 内核（仅 boot.img+dtbo.img）：out/{boot.img,dtbo.img} + manifest
     build-rootfs.sh               per-distro 系统镜像组装（matrix 全发行版）→ /builder/release/
   env/board.env                  板级清单（唯一事实源）：板ID/引导介质、版本清单、板级源、rootfs/SPI偏移/发布落位
-.github/workflows/             16 个版本 workflow（每版本一条完整链，六 job，无 reusable）
-  rockchip_ophub_6.18.yml        ★默认版本（RKDEV_DEFAULT_VERSION；救援基线同仓 6.18.y 板分支）
-  rockchip_linux_stable_6.6.yml  ┐
-  ...（其余 11 linux 内核）      ├ 每个 = 引导链 + 本版本内核 + 全发行版系统镜像（v1.18 含内核版本；v1.19 字段 `_` 分隔）
-  rockchip_khadas_android14.yml  ┘（3 Android：boot=boot.img+dtbo.img，无 modules 注入）
+.github/workflows/             16 个版本 workflow（每版本一条完整链，六 job，无 reusable；v1.20 零注释、每步必具名）
+  ophub_6.18.yml                 ★默认版本（RKDEV_DEFAULT_VERSION；救援基线同仓 6.18.y 板分支）
+  linux_stable.yml               ┐
+  ...（其余 11 linux 内核）      ├ 每个 = 引导链 + 本版本内核 + 全发行版系统镜像（v1.20 文件名主体=name=tag）
+  khadas_android14.yml           ┘（3 Android：boot=boot.img+dtbo.img，无 modules 注入）
 组件仓板分支（不驻本仓）        18 个：16 内核仓 + rockchip-uboot-mainline + rkdev（分支名=nsy-g68）
                                板级 dts/defconfig/blobs/品牌/rescue-init 全在分支内（约定见 README.md）
                                master=纯上游零板级 commits（纪律红线）
 ```
 
 **产物两级（全部集中本仓 Release；发布 = ncipollo/release-action，workflow 雱 gh 调用）**：
-- 版本 rolling tag（16 个，覆盖式）：`ophub_6.18`、`linux_stable_6.6`…`khadas_android14` —— 直接携带成品固件：
+- 版本 rolling tag（16 个，覆盖式，= 文件名主体）：`ophub_6.18`、`linux_stable`…`khadas_android14` —— 直接携带成品固件：
   - `spi-full.img`（SPI loader 整片：idbloader + uboot + rescue 合一，`ci/spi.sh` 偏移表拼装）—— spi-full-disk job 直发
   - `nsy-g68_<发行版>.img`（rolling 覆盖）+ `nsy-g68_<发行版>_<时间戳>.img`（快照累积）—— build-image matrix 逐发行版直发
 - **无 bundle 归档、无 trim 瘦身**（v1.17：per-job 直发替代 set 组装链；时间戳快照即累积归档）
@@ -52,7 +52,7 @@ kernel-boot ──────────────────────�
 
 | 触发 | 行为 |
 |---|---|
-| push（仅本 workflow `.github/workflows/rockchip_<版本>.yml`） | 该版本构建定义变更 → 全链重建 |
+| push（仅本 workflow `.github/workflows/<版本>.yml`） | 该版本构建定义变更 → 全链重建 |
 | repository_dispatch `event_type=<版本|all>`（字段 `_` 分隔、版本点号→划线，如 `ophub_6-18`） | **全量重建**（v1.13）——六 job 全构建；`all` = 16 链全量 |
 | workflow_dispatch | **手动全链重建** |
 

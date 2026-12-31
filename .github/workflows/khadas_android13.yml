@@ -6,7 +6,7 @@ on:
     types: [khadas_android13, all]
   push:
     branches: [master]
-    paths: ['.github/workflows/rockchip_khadas_android13.yml']
+    paths: ['.github/workflows/khadas_android13.yml']
 
 env:
   TZ: Asia/Shanghai
@@ -23,13 +23,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
-      - name: build（uboot）
+      - name: checkout
+        uses: actions/checkout@v7
+      - name: build uboot
         run: |
           set -a; . ./kdev/env/board.env; set +a
           ./kdev/ci/uboot.sh uboot-mainline "${RKDEV_UBOOT_REPO}" "${RKDEV_UBOOT_REF}"
           mkdir -p output && cp -a out/. output/
-      - name: export
+      - name: export uboot
         uses: actions/upload-artifact@v7
         with:
           name: uboot.img
@@ -39,11 +40,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - name: checkout
+        uses: actions/checkout@v7
+      - name: setup-go
+        uses: actions/setup-go@v7
         with:
           go-version: '1.23'
-      - name: rkdev-golang
+      - name: build rkdev
         run: |
           ./kdev/ci/tool.sh rkdev-tool
           mkdir -p output && cp -a out/. output/
@@ -58,12 +61,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v7
+      - name: checkout
+        uses: actions/checkout@v7
+      - name: download rkdev
+        uses: actions/download-artifact@v7
         with:
           name: rkdev-app
           path: output/
-      - name: build（rescue）
+      - name: build rescue
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -74,7 +79,7 @@ jobs:
           set -a; . ./kdev/env/board.env; set +a
           echo "tool_sha=$(git ls-remote "https://github.com/${RKDEV_TOOL_REPO}.git" "${RKDEV_TOOL_REF}" | awk 'NR==1{print $1}')" >> out/manifest.txt
           cp -a out/. output/
-      - name: export
+      - name: export rescue
         uses: actions/upload-artifact@v7
         with:
           name: rescue-kernel-initrd
@@ -85,19 +90,22 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v7
+      - name: checkout
+        uses: actions/checkout@v7
+      - name: download uboot
+        uses: actions/download-artifact@v7
         with:
           name: uboot.img
           path: fresh-uboot/
-      - uses: actions/download-artifact@v7
+      - name: download rescue
+        uses: actions/download-artifact@v7
         with:
           name: rescue-kernel-initrd
           path: fresh-rescue/
-      - name: build（spi-full）
+      - name: build spi-full
         run: |
           ./kdev/ci/spi.sh
-      - name: Upload Image to Release
+      - name: release
         uses: ncipollo/release-action@main
         with:
           tag: khadas_android13
@@ -106,27 +114,18 @@ jobs:
           removeArtifacts: false
           replacesArtifacts: true
           token: ${{ secrets.GITHUB_TOKEN }}
-          body: |
-            ## 固件刷写指引
-
-            * [固件刷写指引](https://github.com/yifengyou/)
-
-            ## 免责声明
-
-            - **按原样提供**：镜像不作任何保证，使用风险自负
-            - **无官方关联**：主板厂家和瑞星微无任何关联、无任何商业关联
-            - **安全提示**：请及时更新补丁、修改默认密码、配置防火墙
 
   kernel-boot:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v7
-      - name: build（khadas_android13）
+      - name: checkout
+        uses: actions/checkout@v7
+      - name: build kernel
         run: |
           ./kdev/ci/android.sh khadas_android13 yifengyou/rockchip-khadas-android13 nsy-g68
           mkdir -p output && cp -a out/. output/
-      - name: export
+      - name: export boot
         uses: actions/upload-artifact@v7
         with:
           name: boot.img
@@ -377,21 +376,20 @@ jobs:
             set_rootfs: centos_9_aarch64.rar
 
     steps:
-      - name: Checkout
+      - name: checkout
         uses: actions/checkout@v7
-
-      - uses: actions/download-artifact@v7
+      - name: download boot
+        uses: actions/download-artifact@v7
         with:
           name: boot.img
           path: output/
-
-      - name: Run Image Build in Ubuntu 22.04 container
+      - name: build rootfs
         env:
           SET_VENDOR: ${{ matrix.set_vendor }}
           SET_ROOTFS: ${{ matrix.set_rootfs }}
         run: |
           ./kdev/ci/build-rootfs.sh
-      - name: Upload Image to Release
+      - name: release
         uses: ncipollo/release-action@main
         with:
           tag: khadas_android13
@@ -400,13 +398,3 @@ jobs:
           removeArtifacts: false
           replacesArtifacts: true
           token: ${{ secrets.GITHUB_TOKEN }}
-          body: |
-            ## 固件刷写指引
-
-            * [固件刷写指引](https://github.com/yifengyou/)
-
-            ## 免责声明
-
-            - **按原样提供**：镜像不作任何保证，使用风险自负
-            - **无官方关联**：主板厂家和瑞星微无任何关联、无任何商业关联
-            - **安全提示**：请及时更新补丁、修改默认密码、配置防火墙
