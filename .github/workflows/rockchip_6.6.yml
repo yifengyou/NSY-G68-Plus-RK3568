@@ -1,12 +1,12 @@
-name: khadas-android12
+name: kernel_6.6
 
 on:
   workflow_dispatch:
   repository_dispatch:
-    types: [khadas-android12, all]
+    types: [kernel_6-6, all]
   push:
     branches: [master]
-    paths: ['.github/workflows/rockchip-khadas-android12.yml']
+    paths: ['.github/workflows/rockchip_kernel_6.6.yml']
 
 env:
   TZ: Asia/Shanghai
@@ -15,7 +15,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: khadas-android12
+  group: kernel_6.6
   cancel-in-progress: false
 
 jobs:
@@ -100,7 +100,7 @@ jobs:
       - name: Upload Image to Release
         uses: ncipollo/release-action@main
         with:
-          tag: khadas-android12
+          tag: kernel_6.6
           artifacts: /builder/release/*
           allowUpdates: true
           removeArtifacts: false
@@ -122,9 +122,9 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
-      - name: build（khadas-android12）
+      - name: build（kernel_6.6）
         run: |
-          ./kdev/ci/android.sh khadas-android12 yifengyou/rockchip-khadas-android12 nsy-g68
+          ./kdev/ci/kernel.sh kernel_6.6 yifengyou/rockchip-kernel nsy-g68
           mkdir -p output && cp -a out/. output/
       - name: export
         uses: actions/upload-artifact@v7
@@ -394,7 +394,7 @@ jobs:
       - name: Upload Image to Release
         uses: ncipollo/release-action@main
         with:
-          tag: khadas-android12
+          tag: kernel_6.6
           artifacts: /builder/release/*
           allowUpdates: true
           removeArtifacts: false

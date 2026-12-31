@@ -1,12 +1,12 @@
-name: ophub-6.18
+name: openeuler_6.6
 
 on:
   workflow_dispatch:
   repository_dispatch:
-    types: [ophub-6-18, all]
+    types: [openeuler_6-6, all]
   push:
     branches: [master]
-    paths: ['.github/workflows/rockchip-ophub-linux-6.18.yml']
+    paths: ['.github/workflows/rockchip_openeuler_6.6.yml']
 
 env:
   TZ: Asia/Shanghai
@@ -15,7 +15,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: ophub-6.18
+  group: openeuler_6.6
   cancel-in-progress: false
 
 jobs:
@@ -100,7 +100,7 @@ jobs:
       - name: Upload Image to Release
         uses: ncipollo/release-action@main
         with:
-          tag: ophub-6.18
+          tag: openeuler_6.6
           artifacts: /builder/release/*
           allowUpdates: true
           removeArtifacts: false
@@ -122,9 +122,9 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
-      - name: build（ophub-6.18）
+      - name: build（openeuler_6.6）
         run: |
-          ./kdev/ci/kernel.sh ophub-6.18 yifengyou/rockchip-ophub-linux-6.18.y nsy-g68
+          ./kdev/ci/kernel.sh openeuler_6.6 yifengyou/rockchip-openeuler nsy-g68
           mkdir -p output && cp -a out/. output/
       - name: export
         uses: actions/upload-artifact@v7
@@ -394,7 +394,7 @@ jobs:
       - name: Upload Image to Release
         uses: ncipollo/release-action@main
         with:
-          tag: ophub-6.18
+          tag: openeuler_6.6
           artifacts: /builder/release/*
           allowUpdates: true
           removeArtifacts: false

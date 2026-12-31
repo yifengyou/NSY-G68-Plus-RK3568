@@ -1,12 +1,12 @@
-name: linux-stable-6.6
+name: khadas_android14
 
 on:
   workflow_dispatch:
   repository_dispatch:
-    types: [linux-stable-6-6, all]
+    types: [khadas_android14, all]
   push:
     branches: [master]
-    paths: ['.github/workflows/rockchip-linux-stable-6.6.yml']
+    paths: ['.github/workflows/rockchip_khadas_android14.yml']
 
 env:
   TZ: Asia/Shanghai
@@ -15,7 +15,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: linux-stable-6.6
+  group: khadas_android14
   cancel-in-progress: false
 
 jobs:
@@ -100,7 +100,7 @@ jobs:
       - name: Upload Image to Release
         uses: ncipollo/release-action@main
         with:
-          tag: linux-stable-6.6
+          tag: khadas_android14
           artifacts: /builder/release/*
           allowUpdates: true
           removeArtifacts: false
@@ -122,9 +122,9 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
-      - name: build（linux-stable-6.6）
+      - name: build（khadas_android14）
         run: |
-          ./kdev/ci/kernel.sh linux-stable-6.6 yifengyou/rockchip-linux-stable nsy-g68
+          ./kdev/ci/android.sh khadas_android14 yifengyou/rockchip-khadas-android14 nsy-g68
           mkdir -p output && cp -a out/. output/
       - name: export
         uses: actions/upload-artifact@v7
@@ -394,7 +394,7 @@ jobs:
       - name: Upload Image to Release
         uses: ncipollo/release-action@main
         with:
-          tag: linux-stable-6.6
+          tag: khadas_android14
           artifacts: /builder/release/*
           allowUpdates: true
           removeArtifacts: false

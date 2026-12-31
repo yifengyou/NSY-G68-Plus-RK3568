@@ -1,12 +1,12 @@
-name: ophub-6.6
+name: ophub_6.12
 
 on:
   workflow_dispatch:
   repository_dispatch:
-    types: [ophub-6-6, all]
+    types: [ophub_6-12, all]
   push:
     branches: [master]
-    paths: ['.github/workflows/rockchip-ophub-linux-6.6.yml']
+    paths: ['.github/workflows/rockchip_ophub_6.12.yml']
 
 env:
   TZ: Asia/Shanghai
@@ -15,7 +15,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: ophub-6.6
+  group: ophub_6.12
   cancel-in-progress: false
 
 jobs:
@@ -100,7 +100,7 @@ jobs:
       - name: Upload Image to Release
         uses: ncipollo/release-action@main
         with:
-          tag: ophub-6.6
+          tag: ophub_6.12
           artifacts: /builder/release/*
           allowUpdates: true
           removeArtifacts: false
@@ -122,9 +122,9 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
-      - name: build（ophub-6.6）
+      - name: build（ophub_6.12）
         run: |
-          ./kdev/ci/kernel.sh ophub-6.6 yifengyou/rockchip-ophub-linux-6.6.y nsy-g68
+          ./kdev/ci/kernel.sh ophub_6.12 yifengyou/rockchip-ophub-linux-6.12.y nsy-g68
           mkdir -p output && cp -a out/. output/
       - name: export
         uses: actions/upload-artifact@v7
@@ -394,7 +394,7 @@ jobs:
       - name: Upload Image to Release
         uses: ncipollo/release-action@main
         with:
-          tag: ophub-6.6
+          tag: ophub_6.12
           artifacts: /builder/release/*
           allowUpdates: true
           removeArtifacts: false

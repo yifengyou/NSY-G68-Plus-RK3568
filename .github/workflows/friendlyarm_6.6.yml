@@ -1,12 +1,12 @@
-name: khadas-android14
+name: friendlyarm_6.6
 
 on:
   workflow_dispatch:
   repository_dispatch:
-    types: [khadas-android14, all]
+    types: [friendlyarm_6-6, all]
   push:
     branches: [master]
-    paths: ['.github/workflows/rockchip-khadas-android14.yml']
+    paths: ['.github/workflows/rockchip_friendlyarm_6.6.yml']
 
 env:
   TZ: Asia/Shanghai
@@ -15,7 +15,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: khadas-android14
+  group: friendlyarm_6.6
   cancel-in-progress: false
 
 jobs:
@@ -100,7 +100,7 @@ jobs:
       - name: Upload Image to Release
         uses: ncipollo/release-action@main
         with:
-          tag: khadas-android14
+          tag: friendlyarm_6.6
           artifacts: /builder/release/*
           allowUpdates: true
           removeArtifacts: false
@@ -122,9 +122,9 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
-      - name: build（khadas-android14）
+      - name: build（friendlyarm_6.6）
         run: |
-          ./kdev/ci/android.sh khadas-android14 yifengyou/rockchip-khadas-android14 nsy-g68
+          ./kdev/ci/kernel.sh friendlyarm_6.6 yifengyou/rockchip-friendlyarm-kernel nsy-g68
           mkdir -p output && cp -a out/. output/
       - name: export
         uses: actions/upload-artifact@v7
@@ -394,7 +394,7 @@ jobs:
       - name: Upload Image to Release
         uses: ncipollo/release-action@main
         with:
-          tag: khadas-android14
+          tag: friendlyarm_6.6
           artifacts: /builder/release/*
           allowUpdates: true
           removeArtifacts: false
