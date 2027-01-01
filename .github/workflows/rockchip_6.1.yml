@@ -3,7 +3,7 @@ name: rockchip_6.1
 on:
   workflow_dispatch:
   repository_dispatch:
-    types: [rockchip_6.1, all]
+    types: [rockchip_6-1, all]
   push:
     branches: [master]
     paths: ['.github/workflows/rockchip_6.1.yml']
@@ -123,7 +123,7 @@ jobs:
         uses: actions/checkout@v7
       - name: build kernel
         run: |
-          ./kdev/ci/kernel.sh rockchip_6.1 yifengyou/rockchip-kernel nsy-g68
+          ./kdev/ci/kernel.sh rockchip_6.1 yifengyou/rockchip-kernel nsy-g68_develop-6.1
           mkdir -p output && cp -a out/. output/
       - name: export boot
         uses: actions/upload-artifact@v7

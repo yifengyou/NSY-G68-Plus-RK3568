@@ -18,23 +18,23 @@ kdev/                          构建体系统一归位（env/ci + 本手册；�
     android.sh                    Android 内核（仅 boot.img+dtbo.img）：out/{boot.img,dtbo.img} + manifest
     build-rootfs.sh               per-distro 系统镜像组装（matrix 全发行版）→ /builder/release/
   env/board.env                  板级清单（唯一事实源）：板ID/引导介质、版本清单、板级源、rootfs/SPI偏移/发布落位
-.github/workflows/             16 个版本 workflow（每版本一条完整链，六 job，无 reusable；v1.20 零注释、每步必具名）
+.github/workflows/             15 个版本 workflow（每版本一条完整链，六 job，无 reusable；v1.20 零注释、每步必具名）
   ophub_6.18.yml                 ★默认版本（RKDEV_DEFAULT_VERSION；救援基线同仓 6.18.y 板分支）
   linux_stable.yml               ┐
-  ...（其余 11 linux 内核）      ├ 每个 = 引导链 + 本版本内核 + 全发行版系统镜像（v1.20 文件名主体=name=tag）
+  ...（其余 10 linux 内核）      ├ 每个 = 引导链 + 本版本内核 + 全发行版系统镜像（v1.20 文件名主体=name=tag）
   khadas_android14.yml           ┘（3 Android：boot=boot.img+dtbo.img，无 modules 注入）
-组件仓板分支（不驻本仓）        18 个：16 内核仓 + rockchip-uboot-mainline + rkdev（分支名=nsy-g68）
+组件仓板分支（不驻本仓）        17 个：15 内核仓 + rockchip-uboot-mainline + rkdev（分支名=nsy-g68；rockchip-kernel 三版本线为 nsy-g68_develop-6.1/6.6/6.12）
                                板级 dts/defconfig/blobs/品牌/rescue-init 全在分支内（约定见 README.md）
                                master=纯上游零板级 commits（纪律红线）
 ```
 
 **产物两级（全部集中本仓 Release；发布 = ncipollo/release-action，workflow 雱 gh 调用）**：
-- 版本 rolling tag（16 个，覆盖式，= 文件名主体）：`ophub_6.18`、`linux_stable`…`khadas_android14` —— 直接携带成品固件：
+- 版本 rolling tag（15 个，覆盖式，= 文件名主体）：`ophub_6.18`、`linux_stable`…`khadas_android14` —— 直接携带成品固件：
   - `spi-full.img`（SPI loader 整片：idbloader + uboot + rescue 合一，`ci/spi.sh` 偏移表拼装）—— spi-full-disk job 直发
   - `nsy-g68_<发行版>.img`（rolling 覆盖）+ `nsy-g68_<发行版>_<时间戳>.img`（快照累积）—— build-image matrix 逐发行版直发
 - **无 bundle 归档、无 trim 瘦身**（v1.17：per-job 直发替代 set 组装链；时间戳快照即累积归档）
 
-## 二、版本完整链 job 拓扑（16 个 workflow 同构）
+## 二、版本完整链 job 拓扑（15 个 workflow 同构）
 
 ```
 loader-spi-uboot ──┐
@@ -53,7 +53,7 @@ kernel-boot ──────────────────────�
 | 触发 | 行为 |
 |---|---|
 | push（仅本 workflow `.github/workflows/<版本>.yml`） | 该版本构建定义变更 → 全链重建 |
-| repository_dispatch `event_type=<版本|all>`（字段 `_` 分隔、版本点号→划线，如 `ophub_6-18`） | **全量重建**（v1.13）——六 job 全构建；`all` = 16 链全量 |
+| repository_dispatch `event_type=<版本|all>`（字段 `_` 分隔、版本点号→划线，如 `ophub_6-18`） | **全量重建**（v1.13）——六 job 全构建；`all` = 15 链全量 |
 | workflow_dispatch | **手动全链重建** |
 
 > 板级改动（组件仓板分支 commit+push）不即时触发本仓——`gh api -X POST repos/yifengyou/nsy-g68-plus/dispatches -f event_type=<版本|all>` 联动。
@@ -65,13 +65,14 @@ kernel-boot ──────────────────────�
 ## 三、首次冷启动（按序执行）
 
 ```bash
-# 0. 组件仓建板分支（一次性，18 个；本仓无板级文件，全部在分支内）
+# 0. 组件仓建板分支（一次性，17 个；本仓无板级文件，全部在分支内）
 #    各内核仓: git checkout -b nsy-g68 master → commit 板级 dts/defconfig（+rkdev-blobs/）→ push
+#    rockchip-kernel 三版本线: 基于 develop-6.1/6.6/6.12 各建 nsy-g68_develop-6.1 / nsy-g68_develop-6.6 / nsy-g68_develop-6.12
 #    rockchip-uboot-mainline / rockchip-ophub-linux-6.18.y / rkdev: 同法（uboot dts / 救援定制+rkdev-init / rkdev-brand.yaml）
 git add -A && git commit -m "构建体系 v1.17：六 job 直产直发拓扑——spi 整片/loader+全发行版直发 ncipollo" && git push
-# push 触发：16 个 workflow yml 均变更，各自命中自身 paths → 16 链全启动
+# push 触发：15 个 workflow yml 均变更，各自命中自身 paths → 15 链全启动
 gh run list --repo yifengyou/nsy-g68-plus --limit 25     # 数小时后确认全绿
-gh release list --repo yifengyou/nsy-g68-plus            # 16 个版本 rolling tag（spi-full.img + 全发行版 img）
+gh release list --repo yifengyou/nsy-g68-plus            # 15 个版本 rolling tag（spi-full.img + 全发行版 img）
 ```
 
 AOSP 预置 img（Android 版本集引用；一次性上传）：
@@ -85,7 +86,7 @@ gh release create aosp-prebuilt --title "AOSP prebuilt" --notes "固定 img 预�
 | 场景 | 操作 |
 |---|---|
 | 给某版本加驱动/改 dts | 在对应组件仓**板分支** commit + push → dispatch `<版本>`；急时 `gh workflow run <版本 workflow>` 全链强制 |
-| 改 U-Boot / 救援链 / 品牌文案 | 在 rockchip-uboot-mainline / 6.18.y / rkdev 板分支 commit + push → dispatch `all`（三源全版本共用，16 链跟随） |
+| 改 U-Boot / 救援链 / 品牌文案 | 在 rockchip-uboot-mainline / 6.18.y / rkdev 板分支 commit + push → dispatch `all`（三源全版本共用，15 链跟随） |
 | 救援基线 / rkdev 工具升级 | 上游有更新 → `sync-upstream.sh --dispatch` 快进 + rebase + 联动一步到位 |
 | 单编某版本 | `gh workflow run <版本 workflow>`（或 Actions 页 Run workflow） |
 | 上游跟随 | **用户驱动**（无定时器，v1.12）：`sync-upstream.sh --dispatch` → 各 workflow 全量重建 |
@@ -108,7 +109,7 @@ gh release create aosp-prebuilt --title "AOSP prebuilt" --notes "固定 img 预�
 
 - **改了板分支怎么没触发？** 板分支 push 不触发本仓（零跨仓凭证）；dispatch `<版本>` 联动，急时手动 dispatch
 - **改了 `kdev/` 怎么没触发？** v1.11 起有意不自动触发；生效 = 任一 dispatch——全量重建（v1.13）
-- **rescue 为何随其他版本重建？** 救援是板级基础设施（基线固定 6.18.y 板分支），不随 boot 版本变；6.18.y/rkdev 分支一动 16 链全动（v1.9 定案）
+- **rescue 为何随其他版本重建？** 救援是板级基础设施（基线固定 6.18.y 板分支），不随 boot 版本变；6.18.y/rkdev 分支一动 15 链全动（v1.9 定案）
 - **patch 冲突**：上游 rebase 板分支时本地解决（sync-upstream 阶段暴露，红灯前移）；漏 rebase 则该版本 workflow 构建旧基线
 - **release 里缺某发行版 img？** kdev 仓 `*-rootfs` tag 无该资产（404 → WARN 跳过）或 unrar 解包失败（.rar 原样落位）——run 日志可查
 - **release 里 spi-full.img 缺失？** spi-full-disk job 前置失败（rescue/uboot 工件未就绪）或偏移表组件路径错——看 job 日志

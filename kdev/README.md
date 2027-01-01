@@ -15,7 +15,7 @@
 
 | 组件仓 | 板分支内容 | 约定路径 | 消费脚本 |
 |---|---|---|---|
-| 16 个内核仓（linux×13 / android×3） | 板级 dts | `arch/arm64/boot/dts/rockchip/`（树内原生路径） | `ci/kernel.sh` / `ci/android.sh` |
+| 15 个内核仓（linux×12 / android×3） | 板级 dts | `arch/arm64/boot/dts/rockchip/`（树内原生路径） | `ci/kernel.sh` / `ci/android.sh` |
 | | defconfig | `arch/arm64/configs/rkdev_${板ID}_defconfig`（android 为 `..._android_defconfig`） | 同上 |
 | | 板级固件 blobs | 分支根 `rkdev-blobs/` → 打包进 modules `lib/firmware/rkdev-board/` | `ci/kernel.sh` |
 | rockchip-uboot-mainline | dts / defconfig | `arch/arm/dts/` / `configs/rkdev_${板ID}_uboot_defconfig` | `ci/uboot.sh` |
@@ -33,4 +33,4 @@
 - 脚本内 `ROOT` 一律解析到**仓库根**（`ci/` 两级深度，`../..` 即根）
 - 脚本自读 `env/board.env`（`set -a` source）——调用方无需注入环境变量；例外：`build-rootfs.sh` 的 `SET_VENDOR`/`SET_ROOTFS` 由 workflow matrix env 注入
 - workflow 触发（v1.12/v1.13）：push 仅命中各 workflow 自身 yml；本目录变更**不自动触发**——生效 = 任一 dispatch（`repository_dispatch <版本|all>`，tag 点号→划线 / `workflow_dispatch`），v1.13 起均全量重建
-- 换板：改 `env/board.env`（板ID/板分支名/引导介质/版本清单）+ workflow 增删，**并在组件仓建 18 个板分支**（16 内核 + uboot + rkdev；6.18.y 板分支即救援定制载体）
+- 换板：改 `env/board.env`（板ID/板分支名/引导介质/版本清单）+ workflow 增删，**并在组件仓建 17 个板分支**（15 内核 + uboot + rkdev；6.18.y 板分支即救援定制载体）。rockchip-kernel 一仓三版本线时，板分支名带版本线后缀（如 `nsy-g68_develop-6.1`，先例 aiot-3588ied）
