@@ -170,10 +170,17 @@ RUN sed -i 's/archive.ubuntu.com/mirrors.ustc.edu.cn/g' /etc/apt/sources.list \
     zstd \
     binwalk
 
-RUN apt-get update && apt-get install -y lrzsz tmux rsync openssh-client openssh-server git-lfs
+RUN apt-get update && apt-get install -y lrzsz tmux rsync openssh-client openssh-server git-lfs golang-go
 
 # 设置语言环境 (避免 locale 警告)
 RUN locale-gen en_US.UTF-8 && update-locale
+
+# Go 环境（rkdev 等构建）：模块代理走国内镜像，容器内预热依赖到模块缓存
+ENV GOPROXY=https://goproxy.cn,direct \
+    GOSUMDB=off \
+    PATH=/usr/local/go/bin:$PATH
+COPY rkdev-gomod-preheat.sh /tmp/rkdev-gomod-preheat.sh
+RUN bash /tmp/rkdev-gomod-preheat.sh || echo "gomod 预热失败（离线/代理不可达时跳过，kdevbuild.sh 内会重试）"
 
 # 创建非 root 用户 (Armbian 推荐不使用 root 构建)
 RUN useradd -m -s /bin/bash builder && \
