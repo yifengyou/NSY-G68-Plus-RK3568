@@ -2,8 +2,8 @@
 # ci/tool.sh —— rkdev 刷机工具（args: tag repo ref；Golang arm64 静态，通用仓）
 # rkdev 已通用化（单 master 分支、src/kdevbuild.sh、运行时设备树锚定板档案）：
 #   - 品牌/更新源经 RKDEV_* 环境变量 ldflags 注入（board.env 的 RKDEV_BRAND_*）
-#   - ref 固定 master；ref 若为板分支名旧约定则回落 master 并记 notes
-# 产物: out/rkdev
+#   - ref 固定 master；ref 若为旧板分支约定则 clone 失败回落 master
+# 产物: out/rkdev（单文件；如 out/rkdev 已存在目录则先清）
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"; mkdir -p out; OUT="$ROOT/out"
@@ -14,12 +14,12 @@ REPO="${2:-${RKDEV_TOOL_REPO:?board.env 需定义 RKDEV_TOOL_REPO}}"
 REF="${3:-${RKDEV_TOOL_REF:-master}}"
 
 SRC="$(mktemp -d)/rkdev"
-git clone --depth 1 -b "$REF" "https://github.com/${REPO}.git" "$SRC" 2>/dev/null || {
+if ! git clone --depth 1 -b "$REF" "https://github.com/${REPO}.git" "$SRC" 2>/dev/null; then
   # 旧板分支约定已废：rkdev 通用仓单 master——clone 失败回落 master
   echo "WARN: ref ${REF} 不存在（rkdev 通用化后单 master），回落 master" >&2
   git clone --depth 1 "https://github.com/${REPO}.git" "$SRC"
   REF="master"
-}
+fi
 SHA="$(git -C "$SRC" rev-parse HEAD)"
 NOTES=""
 
@@ -40,6 +40,8 @@ if [ -x "$SRC/src/kdevbuild.sh" ]; then
   env "${ENV_ARGS[@]}" bash "$SRC/src/kdevbuild.sh" /tmp/rkdev-outy >/tmp/rkdev-build.log 2>&1 || {
     tail -20 /tmp/rkdev-build.log; exit 1; }
   [ -f /tmp/rkdev-outy/rkdev_arm64 ] || { echo "rkdev: kdevbuild.sh 产物缺失" >&2; exit 1; }
+  mkdir -p "$OUT"
+  rm -rf "$OUT/rkdev"
   cp /tmp/rkdev-outy/rkdev_arm64 "$OUT/rkdev"
 else
   # 兜底：直接 go build（旧布局）
