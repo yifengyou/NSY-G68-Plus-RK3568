@@ -1,0 +1,48 @@
+#!/bin/bash
+
+# 脚本名称：run_docker_rockchip.sh
+
+CONTAINER_NAME="kdev-ubuntu2204"
+IMAGE_NAME="ubuntu2204:latest"
+WORK_DIR="/rockchip"
+
+# 检查容器是否存在且正在运行
+if docker ps -a --format '{{.Names}}' | grep -q "^${CONTAINER_NAME}$"; then
+	echo "容器 ${CONTAINER_NAME} 已存在"
+
+	# 检查容器是否正在运行
+	if docker ps --format '{{.Names}}' | grep -q "^${CONTAINER_NAME}$"; then
+		echo "正在运行，直接 attach..."
+	else
+		echo "容器已停止，正在启动..."
+		docker start ${CONTAINER_NAME}
+	fi
+
+	# 进入容器
+	docker exec -u root -w /rockchip -it ${CONTAINER_NAME} /bin/bash
+
+else
+	echo "创建新容器 ${CONTAINER_NAME}..."
+
+	# 创建并运行容器在后台
+	docker run -d \
+		--name ${CONTAINER_NAME} \
+		--hostname ${CONTAINER_NAME} \
+		--privileged \
+		-v /dev:/dev \
+		-v /2T:/2T \
+		-v /kernel:/kernel \
+		-v /rockchip:/rockchip \
+		-v /data:/data \
+		-w ${WORK_DIR} \
+		${IMAGE_NAME} \
+		/sbin/init  # 保持容器运行的后台命令
+
+	# 等待容器启动
+	sleep 2
+
+	# 进入容器
+	docker exec -u builder -w /rockchip -it ${CONTAINER_NAME} /bin/bash
+fi
+
+
