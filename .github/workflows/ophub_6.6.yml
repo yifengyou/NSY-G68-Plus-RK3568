@@ -398,3 +398,5 @@ jobs:
           removeArtifacts: false
           replacesArtifacts: true
           token: ${{ secrets.GITHUB_TOKEN }}
+
+# build trigger: tool.sh 执行位修复验证（320f6f0 后首跑）
