@@ -134,6 +134,7 @@ RUN sed -i 's/archive.ubuntu.com/mirrors.ustc.edu.cn/g' /etc/apt/sources.list \
     python3-dev \
     python3-distutils \
     python3-pip \
+    python3-pyelftools \
     python3-setuptools \
     python3-venv \
     qemu-user-static \

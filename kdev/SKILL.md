@@ -162,6 +162,9 @@ make INSTALL_MOD_PATH=<tmp> modules_install     # + rkdev-blobs/ → lib/firmwar
 
 ## 三、构建前检查清单（每次构建动作前过一遍）
 
+> **硬条件（v1.21）：所有构建必须在容器中完成**。容器定义 = 本仓 `kdev/docker/`（`Dockerfile` + `build.sh` + `enter-rockchip`）；容器内缺的包一律**改 Dockerfile 引入**后重建镜像，禁止绕过容器直接在宿主机构建（保证通用/可移植）。容器内路径与宿主一致（挂载 /rockchip、/2T、/dev，privileged）。
+
+
 1. `git branch --show-current` + `git fetch origin --prune`——共享仓可能停在别的板的分支，先核实再切本板分支；板分支存在性与最新性以远端为准（`仓库信息.md` 是快照，可能滞后）
 2. **板分支不存在 ≠ 失败**：骨架状态，从上游版本分支建之（1.3），缺板级内容时走探测兜底并记 notes
 3. 目标产物路径与 board.env 一致（`RKDEV_RELEASE_DIR=/builder/release`、`RKDEV_SPI_OFF_*`）
@@ -207,9 +210,22 @@ cd /rockchip/kdev && /usr/bin/python3 gen-repo-info.py
   .github/workflows/*.yml                15 个版本 workflow
   kdev/SKILL.md                          ★ 本规程（随板仓存放）
   kdev/README.md / BUILD.md              布局说明 / 操作手册
+  kdev/docker/                           ★ 构建容器（硬条件：所有构建在容器中）
+    Dockerfile / build.sh / enter-rockchip / pip.conf
   kdev/ci/*.sh                           七个组件构建脚本
   kdev/env/board.env                     板级清单（唯一事实源）
   docs/                                  刷机与适配记录（SUMMARY.md 索引）
 /rockchip/kdev/                          共享组件源码跟踪仓（所有板子公用）
   仓库信息.md / gen-repo-info.py         目录快照 + 生成器
 ```
+
+## 八、构建容器操作（kdev/docker）
+
+| 场景 | 命令 |
+|---|---|
+| 首次构建镜像 | `cd /rockchip/nsy-g68-plus.git/kdev/docker && ./build.sh`（= `docker build -t ubuntu2204:latest .`） |
+| 进入容器（交互） | `./enter-rockchip`（不存在则自动创建 `kdev-ubuntu2204`，privileged + /dev + /rockchip /2T 挂载） |
+| 容器内执行构建（脚本式） | `docker exec -u root kdev-ubuntu2204 bash -c '<命令>'`（非交互批量执行用） |
+| 容器缺包 | **改 Dockerfile 加包 → `./build.sh` 重建镜像 → 重建容器**（禁止宿主直装绕过） |
+
+容器要点：Ubuntu 22.04、交叉链 aarch64/armhf、u-boot-tools、device-tree-compiler、python2/3、qemu-user-static、大量 fs 工具；用户 `builder`（sudo 免密）/root 可用；挂载后路径与宿主一致（`/rockchip/...` 容器内外同路径）。
