@@ -67,6 +67,44 @@ gh api -X POST repos/yifengyou/nsy-g68-plus/dispatches -f event_type=<版本|all
 
 注意：本机 gh token 是受限 PAT，写 API（dispatch）会 403——需在板仓有写权限的环境执行，或让用户在 GitHub 网页手动 Run workflow。
 
+### 1.5 引导布局与产物拓扑（三情况；RKDEV_BOOT_MEDIA 的展开）
+
+boot 介质 × 系统（boot/rootfs）介质组合出三种布局，决定产物打包形态：
+
+**情况一：emmc 引导，boot/rootfs 也在 emmc（全 emmc 链）**
+
+```
+emmc_uboot（emmc）→ boot（emmc）→ rootfs（emmc）
+                └→ rkdev rescue（emmc）
+```
+产物**单包**：`uboot.img` + `boot.img` + `rkdev.img` + `rootfs.img`，配合 RKDevTool_Release_v3.15 + parameter.txt（分区表）+ miniloader.bin 打包 → **`主板型号_内核版本_发行版代号_发布日期.gzip`**
+
+**情况二：spi 引导，boot/rootfs 在其他存储（emmc/nvme/sata/usb）**
+
+```
+spi_uboot（spi）→ boot（外置）→ rootfs（外置）
+              └→ rkdev rescue（spi）
+```
+产物**双包**：
+- **a（刷 spi）**：`uboot.img` + `rkdev.img`（kernel+initrd）打包成完整 spi 固件（**带分区表**）→ **`主板型号_内核版本_发行版代号_发布版本_spi_loader.gzip`**
+- **b（刷其他存储）**：`boot.img` + `rootfs.img`，配合 RKDevTool_Release_v3.15 + parameter.txt + miniloader.bin 打包 → **`主板型号_内核版本_发行版代号_发布日期.gzip`**
+
+**情况三：emmc 引导，boot/rootfs 在其他存储（nvme/sata/usb）**
+
+```
+emmc_uboot（emmc）→ boot（外置）→ rootfs（外置）
+                └→ rkdev rescue（emmc）
+```
+产物**双包**：与情况二同构，仅 loader 固件刷 emmc：
+- **a（刷 emmc）**：`uboot.img` + `rkdev.img` 合一 emmc 固件（带分区表）→ **`主板型号_内核版本_发行版代号_发布版本_emmc_loader.gzip`**
+- **b（刷外置存储）**：同情况二 b
+
+**要点**：
+- rkdev.img（救援）驻留**引导介质**（与 uboot 同侧）：情况一在 emmc 包内、情况二/三在 loader 整片固件内
+- loader 整片固件 = uboot.img + rkdev.img **带分区表**合一（情况二/三产物a）——区别于旧 `spi-full.img` 偏移拼装（无分区表）⏸ 现有 ci/spi.sh 待按此改造
+- 件清单四件：`uboot.img`（loader）、`boot.img`（内核+dtb）、`rkdev.img`（救援 kernel+initrd）、`rootfs.img`（发行版系统）
+
+
 ## 二、本地构建流程（逐一构建动作模板）
 
 每版本六步（对应板仓 workflow 六 job）；本地构建时**工作目录 = 对应 kdev 跟踪仓目录**，按需切到本板分支：
@@ -107,16 +145,20 @@ make INSTALL_MOD_PATH=<tmp> modules_install     # + rkdev-blobs/ → lib/firmwar
 
 基线固定 `rockchip-ophub-linux-6.18.y` 板分支（`rkdev_rescue_defconfig` + `rkdev-init`）；initrd = kdev rootfs（debian_trixie）解包基底 + 注入 rkdev 二进制 + `/init`；打包 `mkbootimg --kernel Image.gz --dtb <dtb> --ramdisk initrd.cpio.gz`。
 
-### 2.5 SPI 整片（spi-full-disk）
+### 2.5 loader 整片 / 打包（spi-full-disk；按 1.5 布局）
 
-```python
-# 偏移表（board.env，⏸ 待与 uboot 板分支实测校准）：
+```bash
+# 旧法（board.env RKDEV_SPI_OFF_* 偏移拼装，无分区表——⏸ 待按 1.5 改造为带分区表整片）：
 # idbloader@0x0, uboot@0x40000, rescue@0x1000000 —— truncate 总长后三段 seek+write
+# 目标法（1.5 情况二/三产物a）：uboot.img + rkdev.img 合一带分区表 loader 整片
+#   → 主板型号_内核版本_发行版代号_发布版本_{spi,emmc}_loader.gzip
 ```
 
-### 2.6 rootfs 组装（build-image；118 发行版 matrix）
+### 2.6 rootfs 组装与发布打包（build-image；118 发行版 matrix）
 
 `kdev` 仓 `<vendor>-rootfs` tag 拉 `.rar` → unrar 出 `.img` → loop 挂载注入 modules → rolling + 时间戳双落位。缺资产 WARN 跳过不红灯。
+
+**发布打包**（1.5 各情况的最终交付形态）：按布局单包/双包，件清单 `uboot.img`/`boot.img`/`rkdev.img`/`rootfs.img` + `RKDevTool_Release_v3.15` + `parameter.txt` + `miniloader.bin`，命名 `主板型号_内核版本_发行版代号_发布日期.gzip`（loader 包为 `..._发布版本_{spi,emmc}_loader.gzip`）——⏸ 现有直发 release 的方式待按此改造。
 
 ## 三、构建前检查清单（每次构建动作前过一遍）
 
